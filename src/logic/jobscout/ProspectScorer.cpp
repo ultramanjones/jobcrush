@@ -1,4 +1,5 @@
 #include "ProspectScorer.h"
+#include "WorkPlaceReader.h"
 
 #include <QDateTime>
 #include <QRegularExpression>
@@ -260,46 +261,10 @@ QString ProspectScorer::matchedWorkLocationFor(const JobPosting &jobPosting) con
         return QString();
     }
 
-    const QString loweredLocationText = jobPosting.locationText.toLower();
-
-    // A posting matches one of the user's places when EVERY name word of
-    // that place is in the posting's location, as a whole word. One shared
-    // word is not enough: "New York" must not match "New Jersey".
-    //
-    // A two-letter word, like "PA" or "TX", is read as a state code. State
-    // codes are left out of the check when the place also has a name, so
-    // "Pittsburgh, PA" matches "Greater Pittsburgh Area", which has no "PA".
-    // It does not match "Erie, PA", because "Pittsburgh" is missing. A place
-    // that is only a state code, like "PA", must find that code as a whole
-    // word, so "PA" does not match "Palo Alto".
-    //
-    // This answer decides whether a job is hidden. Job sites write the same
-    // place many ways: "Pittsburgh, PA", "Pittsburgh PA, USA", "Greater
-    // Pittsburgh Area". Leaving out the state code keeps those matching.
+    // WorkPlaceReader decides what counts as the same place. See its header
+    // for the steps.
     for (const QString &preferredLocation : preferredWorkLocations) {
-        const QStringList placeWords = significantWordsOf(preferredLocation);
-        if (placeWords.isEmpty()) {
-            continue;
-        }
-
-        QStringList wordsThatMustMatch;
-        for (const QString &placeWord : placeWords) {
-            if (placeWord.length() != stateCodeLength) {
-                wordsThatMustMatch.append(placeWord);
-            }
-        }
-        if (wordsThatMustMatch.isEmpty()) {
-            wordsThatMustMatch = placeWords; // the place is only a state code
-        }
-
-        bool everyWordMatched = true;
-        for (const QString &placeWord : wordsThatMustMatch) {
-            if (!textContainsWholeTerm(loweredLocationText, placeWord)) {
-                everyWordMatched = false;
-                break;
-            }
-        }
-        if (everyWordMatched) {
+        if (WorkPlaceReader::jobIsInPlace(preferredLocation, jobPosting.locationText)) {
             return preferredLocation;
         }
     }

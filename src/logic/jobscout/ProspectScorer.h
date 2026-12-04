@@ -67,8 +67,7 @@ public:
     ProspectMatchResult scoreJobPosting(const JobPosting &jobPosting) const;
 
     // Returns the first of the user's places that matches the posting's
-    // location text. A place matches when every word of its name is in the
-    // location text, not counting two-letter state codes. Returns an empty string if none match, if the user
+    // location text. WorkPlaceReader.h says what counts as the same place. Returns an empty string if none match, if the user
     // named no places, or if the posting has no location text. Two things use
     // this answer: the location points in the score, and the location
     // filter. Both call this one function so they always agree.
@@ -132,10 +131,6 @@ private:
     // this number to get a yearly figure. It is 40 hours a week for 52
     // weeks. So "$45/hour" is read as $93,600 a year.
     static constexpr int fullTimeHoursPerYear = 2080;
-
-    // A word of this many letters in a place name is read as a state code,
-    // like "PA" or "TX". See matchedWorkLocationFor.
-    static constexpr int stateCodeLength = 2;
 
     // Freshness points by age. A posting this many days old or newer gets
     // the points shown beside it. A posting older than postedWithinOneMonth

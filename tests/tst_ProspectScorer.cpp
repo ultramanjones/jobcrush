@@ -170,31 +170,60 @@ private slots:
                     .isEmpty());
     }
 
-    void oneSharedWordIsNotTheSamePlace()
+    // Each row: the place the user named, the job's location, and whether
+    // they should count as the same place.
+    void placeMatching_data()
     {
-        JobSearchProfile profile;
-        profile.addPreferredWorkLocation(QStringLiteral("New York"));
-        profile.addPreferredWorkLocation(QStringLiteral("Pittsburgh, PA"));
-        const ProspectScorer scorer(profile);
+        QTest::addColumn<QString>("userPlace");
+        QTest::addColumn<QString>("jobLocation");
+        QTest::addColumn<bool>("shouldMatch");
 
-        const auto placeFor = [&scorer](const QString &postingLocation) {
-            return scorer.matchedWorkLocationFor(
-                postingWith(QStringLiteral("x"), {}, postingLocation));
+        const auto row = [](const char *name, const char *userPlace,
+                            const char *jobLocation, bool shouldMatch) {
+            QTest::newRow(name) << QString::fromUtf8(userPlace)
+                                << QString::fromUtf8(jobLocation) << shouldMatch;
         };
 
-        // "New" alone does not make New Jersey into New York.
-        QVERIFY(placeFor(QStringLiteral("Newark, New Jersey")).isEmpty());
-        // "PA" alone does not make Erie into Pittsburgh.
-        QVERIFY(placeFor(QStringLiteral("Erie, PA")).isEmpty());
-        // "York" alone does not make York, PA into New York.
-        QVERIFY(placeFor(QStringLiteral("York, PA")).isEmpty());
+        // The same place, written different ways. These must match.
+        row("full state name", "Pittsburgh, Pennsylvania", "Pittsburgh, PA", true);
+        row("user adds USA", "Pittsburgh, PA, USA", "Pittsburgh, PA", true);
+        row("user adds zip", "Pittsburgh, PA 15222", "Pittsburgh, PA", true);
+        row("job adds USA", "Pittsburgh, PA", "Pittsburgh PA, USA", true);
+        row("job adds zip", "Pittsburgh, PA", "Pittsburgh, PA 15222", true);
+        row("greater area", "Greater Pittsburgh Area", "Pittsburgh, PA", true);
+        row("metro", "Pittsburgh Metro", "Pittsburgh, PA", true);
+        row("job says greater area", "Pittsburgh, PA", "Greater Pittsburgh Area", true);
+        row("city word", "New York City", "New York, NY", true);
+        row("plain new york", "New York", "New York, NY", true);
+        row("saint and st", "Saint Louis", "St. Louis, MO", true);
+        row("fort and ft", "Fort Worth, TX", "Ft. Worth, TX", true);
+        row("bay area", "San Francisco Bay Area", "San Francisco, CA", true);
+        row("state code alone", "PA", "Pittsburgh, PA", true);
 
-        // The ways job sites write the same place still match.
-        QCOMPARE(placeFor(QStringLiteral("New York, NY")), QStringLiteral("New York"));
-        QCOMPARE(placeFor(QStringLiteral("Pittsburgh PA, USA")),
-                 QStringLiteral("Pittsburgh, PA"));
-        QCOMPARE(placeFor(QStringLiteral("Greater Pittsburgh Area")),
-                 QStringLiteral("Pittsburgh, PA"));
+        // Different places that share a word. These must not match.
+        row("new jersey", "New York", "Newark, New Jersey", false);
+        row("york pa", "New York", "York, PA", false);
+        row("same state other city", "Pittsburgh, PA", "Erie, PA", false);
+        row("united kingdom", "United States", "United Kingdom", false);
+        row("same city other state", "Portland, OR", "Portland, ME", false);
+        row("state code inside a word", "PA", "Palo Alto, CA", false);
+        // Suburbs do not match yet. The Owner will decide that later.
+        row("suburb", "Pittsburgh, PA", "Cranberry Township, PA", false);
+    }
+
+    void placeMatching()
+    {
+        QFETCH(QString, userPlace);
+        QFETCH(QString, jobLocation);
+        QFETCH(bool, shouldMatch);
+
+        JobSearchProfile profile;
+        profile.addPreferredWorkLocation(userPlace);
+        const ProspectScorer scorer(profile);
+
+        const QString matchedPlace = scorer.matchedWorkLocationFor(
+            postingWith(QStringLiteral("x"), {}, jobLocation));
+        QCOMPARE(matchedPlace, shouldMatch ? userPlace : QString());
     }
 
     void remoteAndPlacelessJobsAreAlwaysInsideTheSearchArea()
