@@ -111,8 +111,8 @@ TaskOutcome TaskReplyReader::read(AiBrainTaskKind taskKind, const QString &reply
         outcome.succeeded = false;
         outcome.reasonText = QStringLiteral("The brain answered, but the answer was empty.");
         outcome.whatToDoNextText =
-            QStringLiteral("Try again — and if it keeps coming back empty, a different "
-                           "brain in Settings will usually get past it.");
+            QStringLiteral("Press the button again. If the answer is empty again, pick a "
+                           "different brain in Settings.");
         return outcome;
     }
 

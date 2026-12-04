@@ -1,4 +1,5 @@
 #include "StagingPacketViewModel.h"
+#include "StagingPacketNoticeText.h"
 
 #include <QVariantMap>
 
@@ -344,7 +345,7 @@ void StagingPacketViewModel::setApprovedAt(int rowIndex, bool isApproved)
     if (!stagedDocumentRepository.updateStagedDocument(piece)) {
         say(QStringLiteral("Job Crush couldn't record that — %1")
                 .arg(stagedDocumentRepository.lastErrorText()),
-            QStringLiteral("Try the tick again."), true);
+            StagingPacketNoticeText::couldNotRecordTickNextStep(), true);
         return;
     }
     emit dataChanged(index(rowIndex), index(rowIndex));
@@ -359,7 +360,7 @@ void StagingPacketViewModel::removePieceAt(int rowIndex)
     if (!stagedDocumentRepository.removeStagedDocument(pieceId)) {
         say(QStringLiteral("Job Crush couldn't remove that — %1")
                 .arg(stagedDocumentRepository.lastErrorText()),
-            QStringLiteral("Try again in a moment."), true);
+            StagingPacketNoticeText::couldNotRemovePieceNextStep(), true);
         return;
     }
     beginRemoveRows(QModelIndex(), rowIndex, rowIndex);
@@ -383,7 +384,7 @@ void StagingPacketViewModel::addAPieceOfMyOwn()
     if (!stagedDocumentRepository.insertStagedDocument(piece)) {
         say(QStringLiteral("Job Crush couldn't add that — %1")
                 .arg(stagedDocumentRepository.lastErrorText()),
-            QStringLiteral("Try again in a moment."), true);
+            StagingPacketNoticeText::couldNotAddPieceNextStep(), true);
         return;
     }
     reload();

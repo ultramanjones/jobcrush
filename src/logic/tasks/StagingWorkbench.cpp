@@ -12,6 +12,7 @@
 #include "../aibrain/AiBrainReply.h"
 #include "../pipelines/JobPipelines.h"
 #include "../prodocs/DocumentKind.h"
+#include "TaskNoticeText.h"
 
 StagingWorkbench::StagingWorkbench(AiBrain &brain,
                                    JobPipelines &board,
@@ -180,8 +181,7 @@ void StagingWorkbench::startNextTaskIfIdle()
     if (activeReply == nullptr) {
         emit taskFailed(activeTask.jobApplicationId,
                         QStringLiteral("No AI brain is connected and active."),
-                        QStringLiteral("Settings will show you which brains are ready "
-                                       "and what each one still needs."));
+                        TaskNoticeText::brainNotActiveNextStep());
         startNextTaskIfIdle();
         return;
     }
@@ -247,8 +247,7 @@ void StagingWorkbench::abandonActiveTask(const QString &plainReason,
 
     emit taskFailed(abandonedTask.jobApplicationId, plainReason,
                     whatToDoNextText.isEmpty()
-                        ? QStringLiteral("Try it again in a moment. If it keeps failing, "
-                                         "Settings will say what the brain is complaining about.")
+                        ? TaskNoticeText::failedWithNoAdviceNextStep()
                         : whatToDoNextText);
 
     // Drop the rest of the queue too. Sending three more requests to a vendor
@@ -304,8 +303,7 @@ void StagingWorkbench::storeOutcome(qint64 jobApplicationId,
         emit taskFailed(jobApplicationId,
                         QStringLiteral("Job Crush couldn't file that draft — %1")
                             .arg(stagedDocumentRepository.lastErrorText()),
-                        QStringLiteral("The text isn't lost if you copy it out of the "
-                                       "panel now. Then try the button again."));
+                        TaskNoticeText::couldNotFileDraftNextStep());
         return;
     }
 
@@ -432,12 +430,10 @@ QString StagingWorkbench::documentTextForBriefing() const
 bool StagingWorkbench::markPacketAsSent(qint64 jobApplicationId, QString &reasonText)
 {
     if (!jobPipelines.moveToStage(jobApplicationId, PipelineStage::Applied)) {
-        reasonText = QStringLiteral("Job Crush couldn't move that card to Applied. "
-                                    "Nothing was lost — try it again from the board.");
+        reasonText = TaskNoticeText::couldNotMoveToAppliedText();
         return false;
     }
-    reasonText = QStringLiteral("Marked as sent. The card moved to Applied and the date "
-                                "is stamped on it.");
+    reasonText = TaskNoticeText::markedAsSentText();
     emit packetChanged(jobApplicationId);
     return true;
 }
