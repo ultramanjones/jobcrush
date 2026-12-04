@@ -269,6 +269,23 @@ private slots:
         QCOMPARE(scorer.scoreJobPosting(posting).matchScoreOutOfOneHundred, 0);
     }
 
+    void aYearlyFigureNearTheWordHourStaysYearly()
+    {
+        // The minimum is $100,000. If these were read as hourly, they would
+        // be times 2080 and far over it. They are yearly pay, so they stay
+        // under it and earn no pay points.
+        JobSearchProfile profile;
+        profile.setMinimumAcceptableSalary(100000);
+        const ProspectScorer scorer(profile);
+
+        JobPosting posting = postingWith(QStringLiteral("x"));
+        posting.salaryText = QStringLiteral("$90,000 per year, 40 hours per week");
+        QCOMPARE(scorer.scoreJobPosting(posting).matchScoreOutOfOneHundred, 0);
+
+        posting.salaryText = QStringLiteral("$80,000 - $95,000 (hourly)");
+        QCOMPARE(scorer.scoreJobPosting(posting).matchScoreOutOfOneHundred, 0);
+    }
+
     void aFreshPostingScoresHigherThanAStaleOne()
     {
         JobSearchProfile profile;

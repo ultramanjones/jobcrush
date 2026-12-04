@@ -371,20 +371,24 @@ int ProspectScorer::scoreSalaryFit(const QString &salaryText,
         }
     }
 
-    // Some job sites give pay by the hour, such as "$45/hour" or "$40 - $45
-    // per hour". Turn that into a yearly figure, so it can be compared with
-    // the user's yearly minimum. A full-time year is 40 hours a week for 52
-    // weeks, which is 2080 hours.
+    // A largest figure under 1000 is not a yearly salary in whole dollars.
+    // It is one of two things:
+    //  - pay by the hour, such as "$45/hour" or "$40 - $45 per hour". The
+    //    text names the hour. A full-time year is 40 hours a week for 52
+    //    weeks, which is 2080 hours, so multiply by 2080.
+    //  - pay in thousands, such as "120k". Multiply by 1000.
+    // A figure of 1000 or more is yearly pay, even if the text says "hour"
+    // somewhere, as in "$90,000 per year, 40 hours per week".
     static const QRegularExpression hourlyPayPattern(
         QStringLiteral("\\b(hour|hours|hourly|hr|hrs)\\b"),
         QRegularExpression::CaseInsensitiveOption);
-    if (hourlyPayPattern.match(salaryText).hasMatch()) {
-        largestAdvertisedFigure *= fullTimeHoursPerYear;
-    } else if (largestAdvertisedFigure > 0
+    if (largestAdvertisedFigure > 0
             && largestAdvertisedFigure < smallestFigureReadAsWholeDollars) {
-        // Some job sites write pay in thousands, such as "120k". The code
-        // above reads that as 120, so multiply it by 1000.
-        largestAdvertisedFigure *= 1000;
+        if (hourlyPayPattern.match(salaryText).hasMatch()) {
+            largestAdvertisedFigure *= fullTimeHoursPerYear;
+        } else {
+            largestAdvertisedFigure *= 1000;
+        }
     }
 
     if (largestAdvertisedFigure >= minimumSalary) {

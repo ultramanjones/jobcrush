@@ -127,8 +127,9 @@ private:
     // is less than 1000 dollars.
     static constexpr int smallestFigureReadAsWholeDollars = 1000;
 
-    // If the salary text says the pay is by the hour, the scorer multiplies
-    // it by this number to get a yearly figure. It is 40 hours a week for 52
+    // If the largest figure is under smallestFigureReadAsWholeDollars and the
+    // salary text says the pay is by the hour, the scorer multiplies it by
+    // this number to get a yearly figure. It is 40 hours a week for 52
     // weeks. So "$45/hour" is read as $93,600 a year.
     static constexpr int fullTimeHoursPerYear = 2080;
 
