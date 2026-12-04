@@ -169,6 +169,37 @@ private slots:
                  QStringLiteral("Berlin, Germany"));
     }
 
+    void aJobTwoSitesFoundCountsOnceOutsideTheArea()
+    {
+        // The same Berlin job, found by two different sites.
+        JobPosting berlinJobFromBoard = foundJob(QStringLiteral("10"),
+                                                 QStringLiteral("Qt Developer"),
+                                                 QStringLiteral("Berlin, Germany"));
+        discoveryWorker->saveFindings(QStringLiteral("employerboards"),
+                                      { berlinJobFromBoard });
+
+        JobPosting berlinJobFromRemotive = berlinJobFromBoard;
+        berlinJobFromRemotive.postingSource = QStringLiteral("remotive");
+        berlinJobFromRemotive.externalSourceId = QStringLiteral("r-10");
+        berlinJobFromRemotive.sourceUrl = QStringLiteral("https://remotive.com/jobs/r-10");
+        discoveryWorker->saveFindings(QStringLiteral("remotive"),
+                                      { berlinJobFromRemotive });
+
+        ScoringProfile scoringProfile;
+        scoringProfile.targetJobTitles = { QStringLiteral("Qt Developer") };
+        scoringProfile.preferredWorkLocations = { QStringLiteral("Pittsburgh, PA") };
+
+        QSignalSpy rowsSpy(discoveryWorker.get(), &DiscoveryWorker::rowsPrepared);
+        DiscoveryRowRequest outsideRequest;
+        outsideRequest.rowKind = DiscoveryRowRequest::RowKind::OutsideSearchArea;
+        discoveryWorker->prepareRows(1, outsideRequest, scoringProfile);
+
+        // The tab shows the job once, so the count in its label must be 1.
+        const DiscoveryRows outsideRows = rowsSpy.at(0).at(1).value<DiscoveryRows>();
+        QCOMPARE(outsideRows.scoredJobPostings.count(), 1);
+        QCOMPARE(outsideRows.jobCountOutsideSearchArea, 1);
+    }
+
     void removedJobsAndBoardJobsAreLeftOff()
     {
         // Three jobs from one board, and a second copy of the Nurse job from

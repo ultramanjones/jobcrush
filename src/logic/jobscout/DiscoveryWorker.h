@@ -46,8 +46,8 @@ struct DiscoveryRowRequest {
 
 // The answer to one DiscoveryRowRequest. scoredJobPostings holds the rows
 // for the tab. jobCountOutsideSearchArea counts the saved jobs that the
-// location filter hides. It counts every copy, so a job that two sites list
-// counts twice. The "Outside your area (N)" tab label shows this count no
+// location filter hides. A job that two sites list counts once, the same
+// way the Outside your area tab shows it once. The "Outside your area (N)" tab label shows this count no
 // matter which tab is open, so the worker counts it on every request. If the
 // user named no places, nothing is hidden and the count is 0.
 struct DiscoveryRows {
