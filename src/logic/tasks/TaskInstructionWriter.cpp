@@ -48,8 +48,8 @@ QString TaskInstructionWriter::postingSectionOf(const TaskBriefing &briefing) co
 }
 
 // What Job Crush knows about the user: history, documents, and their notes on
-// this job. With nothing on file, the AI is told so and told not to make
-// anything up.
+// this job. With no history and no documents on file, the AI is told so and
+// told not to make anything up. The user's notes are sent either way.
 QString TaskInstructionWriter::personSectionOf(const TaskBriefing &briefing) const
 {
     QString personSection = QStringLiteral("\nTHE PERSON APPLYING\n");
@@ -60,9 +60,10 @@ QString TaskInstructionWriter::personSectionOf(const TaskBriefing &briefing) con
             "Job Crush has nothing on file about this person yet — no resume, no "
             "work history. Do not fill the gap with plausible-sounding experience. "
             "Say plainly what you would need in order to do this properly.\n");
-        return personSection;
     }
 
+    // No early return above. The user's notes must be sent even when there
+    // is no history and no documents on file.
     if (!briefing.careerHistoryText.trimmed().isEmpty()) {
         personSection += QStringLiteral("\nTheir history, as read from their own documents:\n%1\n")
                              .arg(trimmedToLength(briefing.careerHistoryText,

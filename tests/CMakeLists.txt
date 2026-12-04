@@ -151,3 +151,9 @@ find_package(Qt6 REQUIRED COMPONENTS Gui)
 target_link_libraries(tst_FormattedDocumentWriter PRIVATE Qt6::Gui)
 set_tests_properties(tst_FormattedDocumentWriter PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+# The text sent to the AI for one task. No network and no AI.
+add_job_crush_test(tst_TaskInstructionWriter
+    tst_TaskInstructionWriter.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/tasks/TaskInstructionWriter.cpp
+)
