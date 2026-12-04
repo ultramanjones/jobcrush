@@ -133,3 +133,11 @@ add_job_crush_test(tst_TaleoBoardSource
     ${CMAKE_SOURCE_DIR}/src/logic/jobscout/JobScoutReply.h
     ${CMAKE_SOURCE_DIR}/src/logic/jobscout/TaleoBoardSource.cpp
 )
+
+# Pulling the text out of a Word file's XML.
+add_job_crush_test(tst_WordDocumentReader
+    tst_WordDocumentReader.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/prodocs/WordDocumentReader.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/prodocs/ZipArchiveReader.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/prodocs/DeflateDecompressor.cpp
+)
