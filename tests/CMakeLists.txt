@@ -160,3 +160,33 @@ add_job_crush_test(tst_DocumentKind
     tst_DocumentKind.cpp
     ${CMAKE_SOURCE_DIR}/src/logic/prodocs/DocumentKind.h
 )
+
+# The Logic door the Staging screens use for saved packets. Uses its own
+# database in a temporary folder.
+add_job_crush_test(tst_ApplicationPacketKeeper
+    tst_ApplicationPacketKeeper.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/tasks/ApplicationPacketKeeper.h
+    ${CMAKE_SOURCE_DIR}/src/model/JobCrushDatabase.cpp
+    ${CMAKE_SOURCE_DIR}/src/model/StagedDocumentRepository.cpp
+)
+target_link_libraries(tst_ApplicationPacketKeeper PRIVATE Qt6::Sql)
+
+# The record methods the ProDocs lists use on ProDocsIntake. Uses its own
+# database in a temporary folder.
+add_job_crush_test(tst_ProDocsIntakeRecords
+    tst_ProDocsIntakeRecords.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/prodocs/ProDocsIntake.h
+    ${CMAKE_SOURCE_DIR}/src/logic/prodocs/ProDocsIntake.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/prodocs/DocumentTextExtractor.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/prodocs/DroppedFileClassifier.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/prodocs/AcademicTranscriptReader.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/prodocs/ResumeInsightParser.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/prodocs/WordDocumentReader.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/prodocs/ZipArchiveReader.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/prodocs/DeflateDecompressor.cpp
+    ${CMAKE_SOURCE_DIR}/src/model/JobCrushDatabase.cpp
+    ${CMAKE_SOURCE_DIR}/src/model/CareerHistoryRepository.cpp
+    ${CMAKE_SOURCE_DIR}/src/model/ProfessionalDocumentRepository.cpp
+)
+find_package(Qt6 REQUIRED COMPONENTS Pdf)
+target_link_libraries(tst_ProDocsIntakeRecords PRIVATE Qt6::Sql Qt6::Pdf)

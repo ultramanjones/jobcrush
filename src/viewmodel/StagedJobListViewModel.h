@@ -6,7 +6,7 @@
 
 #include "../logic/pipelines/JobPipelines.h"
 
-class StagedDocumentRepository;
+class ApplicationPacketKeeper;
 class StagingWorkbench;
 
 // StagedJobListViewModel
@@ -33,7 +33,7 @@ public:
     };
 
     StagedJobListViewModel(JobPipelines &board,
-                           StagedDocumentRepository &packetRepository,
+                           ApplicationPacketKeeper &packetKeeper,
                            StagingWorkbench &workbench,
                            QObject *parent = nullptr);
 
@@ -60,6 +60,6 @@ private:
     };
 
     JobPipelines &jobPipelines;
-    StagedDocumentRepository &stagedDocumentRepository;
+    ApplicationPacketKeeper &applicationPacketKeeper;
     QList<StagedJobRow> loadedRows;
 };

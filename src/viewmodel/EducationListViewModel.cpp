@@ -2,13 +2,12 @@
 
 #include <QDebug>
 
-#include "../model/CareerHistoryRepository.h"
 #include "../logic/prodocs/ProDocsIntake.h"
 
 EducationListViewModel::EducationListViewModel(
-    CareerHistoryRepository &careerRepository, ProDocsIntake &intake, QObject *parent)
+    ProDocsIntake &intake, QObject *parent)
     : QAbstractListModel(parent)
-    , repository(careerRepository)
+    , proDocsIntake(intake)
 {
     connect(&intake, &ProDocsIntake::careerHistoryChanged, this, [this]() { reload(); });
     reload();
@@ -17,7 +16,7 @@ EducationListViewModel::EducationListViewModel(
 void EducationListViewModel::reload()
 {
     beginResetModel();
-    loadedEducationRecords = repository.loadAllEducationRecords();
+    loadedEducationRecords = proDocsIntake.loadAllEducationRecords();
     endResetModel();
     emit educationRecordsChanged();
 }
@@ -82,11 +81,11 @@ bool EducationListViewModel::saveRow(int rowIndex)
     if (rowIndex < 0 || rowIndex >= loadedEducationRecords.count()) {
         return false;
     }
-    if (!repository.updateEducationRecord(loadedEducationRecords.at(rowIndex))) {
+    if (!proDocsIntake.saveEducationRecord(loadedEducationRecords.at(rowIndex))) {
         qWarning().noquote() << QStringLiteral(
             "EducationListViewModel::saveRow: could not save education record %1 — %2")
                 .arg(loadedEducationRecords.at(rowIndex).educationRecordId)
-                .arg(repository.lastErrorText());
+                .arg(proDocsIntake.lastCareerHistoryErrorText());
         return false;
     }
     const QModelIndex changedIndex = index(rowIndex, 0);
@@ -174,11 +173,11 @@ void EducationListViewModel::addEmptyEducationRecord()
     EducationRecord educationRecord;
     educationRecord.isConfirmedByUser = true;
     educationRecord.wasEditedByUser = true; // typed by hand, so it is theirs
-    if (!repository.insertEducationRecord(educationRecord)) {
+    if (!proDocsIntake.addEducationRecord(educationRecord)) {
         qWarning().noquote() << QStringLiteral(
             "EducationListViewModel::addEmptyEducationRecord: could not add an empty "
             "education record — %1")
-                .arg(repository.lastErrorText());
+                .arg(proDocsIntake.lastCareerHistoryErrorText());
         return;
     }
     reload();
@@ -191,11 +190,11 @@ void EducationListViewModel::removeEducationRecordAt(int rowIndex)
     }
     const qint64 educationRecordIdToRemove =
         loadedEducationRecords.at(rowIndex).educationRecordId;
-    if (!repository.removeEducationRecord(educationRecordIdToRemove)) {
+    if (!proDocsIntake.removeEducationRecord(educationRecordIdToRemove)) {
         qWarning().noquote() << QStringLiteral(
             "EducationListViewModel::removeEducationRecordAt: could not remove education "
             "record %1 — %2")
-                .arg(educationRecordIdToRemove).arg(repository.lastErrorText());
+                .arg(educationRecordIdToRemove).arg(proDocsIntake.lastCareerHistoryErrorText());
         return;
     }
     reload();

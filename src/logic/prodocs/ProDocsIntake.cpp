@@ -181,6 +181,73 @@ QString ProDocsIntake::allDocumentTextJoined() const
     return repository.allExtractedTextJoined();
 }
 
+// --- What the ProDocs page shows and edits -------------------------------
+
+QList<ProfessionalDocument> ProDocsIntake::loadAllProfessionalDocuments()
+{
+    return repository.loadAllProfessionalDocuments();
+}
+
+bool ProDocsIntake::setDocumentKind(qint64 professionalDocumentId, const QString &documentKind)
+{
+    return repository.updateDocumentKind(professionalDocumentId, documentKind);
+}
+
+bool ProDocsIntake::removeProfessionalDocumentRecord(qint64 professionalDocumentId)
+{
+    return repository.removeProfessionalDocument(professionalDocumentId);
+}
+
+QString ProDocsIntake::lastDocumentErrorText() const
+{
+    return repository.lastErrorText();
+}
+
+QList<WorkExperience> ProDocsIntake::loadAllWorkExperiences()
+{
+    return careerHistoryRepository.loadAllWorkExperiences();
+}
+
+bool ProDocsIntake::addWorkExperience(WorkExperience &workExperience)
+{
+    return careerHistoryRepository.insertWorkExperience(workExperience);
+}
+
+bool ProDocsIntake::saveWorkExperience(const WorkExperience &workExperience)
+{
+    return careerHistoryRepository.updateWorkExperience(workExperience);
+}
+
+bool ProDocsIntake::removeWorkExperience(qint64 workExperienceId)
+{
+    return careerHistoryRepository.removeWorkExperience(workExperienceId);
+}
+
+QList<EducationRecord> ProDocsIntake::loadAllEducationRecords()
+{
+    return careerHistoryRepository.loadAllEducationRecords();
+}
+
+bool ProDocsIntake::addEducationRecord(EducationRecord &educationRecord)
+{
+    return careerHistoryRepository.insertEducationRecord(educationRecord);
+}
+
+bool ProDocsIntake::saveEducationRecord(const EducationRecord &educationRecord)
+{
+    return careerHistoryRepository.updateEducationRecord(educationRecord);
+}
+
+bool ProDocsIntake::removeEducationRecord(qint64 educationRecordId)
+{
+    return careerHistoryRepository.removeEducationRecord(educationRecordId);
+}
+
+QString ProDocsIntake::lastCareerHistoryErrorText() const
+{
+    return careerHistoryRepository.lastErrorText();
+}
+
 int ProDocsIntake::recordInsightsFromDocument(qint64 professionalDocumentId,
                                               const QString &documentText,
                                               const QString &documentKind)

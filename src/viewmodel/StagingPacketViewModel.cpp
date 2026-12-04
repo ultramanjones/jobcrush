@@ -14,7 +14,7 @@
 #include <QRegularExpression>
 #include <QUrl>
 
-#include "../model/StagedDocumentRepository.h"
+#include "../logic/tasks/ApplicationPacketKeeper.h"
 #include "../logic/AppPreferences.h"
 #include "../logic/exporting/ExportFolder.h"
 #include "../logic/exporting/PacketExporter.h"
@@ -56,7 +56,7 @@ QString stageDisplayNameFor(PipelineStage pipelineStage)
 } // namespace
 
 StagingPacketViewModel::StagingPacketViewModel(StagingWorkbench &workbench,
-                                               StagedDocumentRepository &packetRepository,
+                                               ApplicationPacketKeeper &packetKeeper,
                                                JobPipelines &board,
                                                AppPreferences &preferences,
                                                ActiveJobsFolder &activeJobsFolder,
@@ -64,7 +64,7 @@ StagingPacketViewModel::StagingPacketViewModel(StagingWorkbench &workbench,
                                                QObject *parent)
     : QAbstractListModel(parent)
     , stagingWorkbench(workbench)
-    , stagedDocumentRepository(packetRepository)
+    , applicationPacketKeeper(packetKeeper)
     , jobPipelines(board)
     , appPreferences(preferences)
     , activeJobs(activeJobsFolder)
@@ -117,7 +117,7 @@ void StagingPacketViewModel::reload()
 {
     beginResetModel();
     loadedPacket = selectedJobApplicationId > 0
-        ? stagedDocumentRepository.loadPacketForApplication(selectedJobApplicationId)
+        ? applicationPacketKeeper.loadPacketFor(selectedJobApplicationId)
         : QList<StagedDocument>();
     endResetModel();
 }
@@ -325,9 +325,9 @@ void StagingPacketViewModel::setMarkdownTextAt(int rowIndex, const QString &mark
     piece.wasEditedByUser = true;
     piece.lastEditedTimestamp = QDateTime::currentDateTime();
 
-    if (!stagedDocumentRepository.updateStagedDocument(piece)) {
+    if (!applicationPacketKeeper.savePiece(piece)) {
         say(QStringLiteral("Job Crush couldn't save that edit — %1")
-                .arg(stagedDocumentRepository.lastErrorText()),
+                .arg(applicationPacketKeeper.lastErrorText()),
             QStringLiteral("Copy your text somewhere safe before you close this."), true);
         return;
     }
@@ -341,9 +341,9 @@ void StagingPacketViewModel::setApprovedAt(int rowIndex, bool isApproved)
     }
     StagedDocument &piece = loadedPacket[rowIndex];
     piece.isApprovedByUser = isApproved;
-    if (!stagedDocumentRepository.updateStagedDocument(piece)) {
+    if (!applicationPacketKeeper.savePiece(piece)) {
         say(QStringLiteral("Job Crush couldn't record that — %1")
-                .arg(stagedDocumentRepository.lastErrorText()),
+                .arg(applicationPacketKeeper.lastErrorText()),
             QStringLiteral("Try the tick again."), true);
         return;
     }
@@ -356,9 +356,9 @@ void StagingPacketViewModel::removePieceAt(int rowIndex)
         return;
     }
     const qint64 pieceId = loadedPacket.at(rowIndex).stagedDocumentId;
-    if (!stagedDocumentRepository.removeStagedDocument(pieceId)) {
+    if (!applicationPacketKeeper.removePiece(pieceId)) {
         say(QStringLiteral("Job Crush couldn't remove that — %1")
-                .arg(stagedDocumentRepository.lastErrorText()),
+                .arg(applicationPacketKeeper.lastErrorText()),
             QStringLiteral("Try again in a moment."), true);
         return;
     }
@@ -380,9 +380,9 @@ void StagingPacketViewModel::addAPieceOfMyOwn()
     piece.createdTimestamp = QDateTime::currentDateTime();
     piece.lastEditedTimestamp = piece.createdTimestamp;
 
-    if (!stagedDocumentRepository.insertStagedDocument(piece)) {
+    if (!applicationPacketKeeper.addPiece(piece)) {
         say(QStringLiteral("Job Crush couldn't add that — %1")
-                .arg(stagedDocumentRepository.lastErrorText()),
+                .arg(applicationPacketKeeper.lastErrorText()),
             QStringLiteral("Try again in a moment."), true);
         return;
     }

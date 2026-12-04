@@ -11,7 +11,6 @@
 class AppPreferences;
 class MoonlightDocumentCleanup;
 class ProDocsIntake;
-class ProfessionalDocumentRepository;
 
 // ProfessionalDocumentListViewModel
 //
@@ -43,8 +42,7 @@ public:
         WordCountTextRole
     };
 
-    ProfessionalDocumentListViewModel(ProfessionalDocumentRepository &documentRepository,
-                                      ProDocsIntake &intake,
+    ProfessionalDocumentListViewModel(ProDocsIntake &intake,
                                       AppPreferences &preferences,
                                       MoonlightDocumentCleanup &documentCleanup,
                                       const QString &applicationDataFolderPath,
@@ -120,7 +118,6 @@ private:
 
     void reportOutcome(const QString &outcomeText);
 
-    ProfessionalDocumentRepository &repository;
     ProDocsIntake &proDocsIntake;
     AppPreferences &appPreferences;
     MoonlightDocumentCleanup &moonlightCleanup;
