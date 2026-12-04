@@ -215,18 +215,13 @@ Rectangle {
                 MouseArea {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
-                    // The steps: get the list of kinds, find this document's
-                    // kind in it, and take the one after it. After the last
-                    // kind comes the first. A kind that is not in the list
-                    // gives -1, so the click picks the first kind.
+                    // C++ picks the next kind. See
+                    // DocumentKind::nextDocumentKindAfter.
                     onClicked: {
-                        const selectableKinds = proDocsPage.professionalDocumentListViewModel
-                            .selectableDocumentKinds()
-                        const nextIndex =
-                            (selectableKinds.indexOf(documentRow.documentKind) + 1)
-                            % selectableKinds.length
-                        proDocsPage.professionalDocumentListViewModel
-                            .setDocumentKindAt(documentRow.index, selectableKinds[nextIndex])
+                        const documentList = proDocsPage.professionalDocumentListViewModel
+                        documentList.setDocumentKindAt(
+                            documentRow.index,
+                            documentList.nextDocumentKindAfter(documentRow.documentKind))
                     }
                 }
             }

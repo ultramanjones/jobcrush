@@ -195,9 +195,10 @@ void ProfessionalDocumentListViewModel::acceptDroppedFiles(const QStringList &dr
     reportOutcome(proDocsIntake.acceptDroppedFiles(localFilePaths));
 }
 
-QStringList ProfessionalDocumentListViewModel::selectableDocumentKinds() const
+QString ProfessionalDocumentListViewModel::nextDocumentKindAfter(
+    const QString &documentKind) const
 {
-    return DocumentKind::allDocumentKinds();
+    return DocumentKind::nextDocumentKindAfter(documentKind);
 }
 
 QString ProfessionalDocumentListViewModel::documentKindLabel(const QString &documentKind) const

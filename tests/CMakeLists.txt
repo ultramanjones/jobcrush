@@ -154,3 +154,9 @@ add_job_crush_test(tst_ProviderNamesAndArticles
     ${CMAKE_SOURCE_DIR}/src/logic/PlainEnglish.h
     ${CMAKE_SOURCE_DIR}/src/logic/aibrain/AiCredential.h
 )
+
+# The order a document's kind moves through when the user clicks it.
+add_job_crush_test(tst_DocumentKind
+    tst_DocumentKind.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/prodocs/DocumentKind.h
+)

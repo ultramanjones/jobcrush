@@ -34,4 +34,14 @@ inline QStringList allDocumentKinds()
     return { Resume, CoverLetter, Transcript, Certification, Reference, Photo, Other };
 }
 
+// The kind after this one in allDocumentKinds. After the last kind comes the
+// first. A kind that is not in the list gives the first kind. The ProDocs
+// page uses this when the user clicks a document's kind to correct it.
+inline QString nextDocumentKindAfter(const QString &documentKind)
+{
+    const QStringList documentKinds = allDocumentKinds();
+    const int nextIndex = (documentKinds.indexOf(documentKind) + 1) % documentKinds.count();
+    return documentKinds.at(nextIndex);
+}
+
 } // namespace DocumentKind
