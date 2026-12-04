@@ -157,3 +157,13 @@ add_job_crush_test(tst_UrlCanonicalizer
     tst_UrlCanonicalizer.cpp
     ${CMAKE_SOURCE_DIR}/src/logic/jobscout/UrlCanonicalizer.h
 )
+
+# The companies the user is watching. No network; settings go to a temporary
+# file.
+add_job_crush_test(tst_FollowedEmployerRoster
+    tst_FollowedEmployerRoster.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/jobscout/FollowedEmployerRoster.h
+    ${CMAKE_SOURCE_DIR}/src/logic/jobscout/FollowedEmployerRoster.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/jobscout/CompanyList.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/jobscout/CareerPreset.cpp
+)

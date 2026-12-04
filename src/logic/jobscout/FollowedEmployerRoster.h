@@ -54,6 +54,20 @@ signals:
     void followedEmployersChanged();
 
 private:
+    // What happened when one link was followed.
+    enum class FollowOutcome {
+        Added,            // a new company is now watched
+        AlreadyWatched,   // the company was on the list before
+        CannotFollow      // empty link, unknown site, or a board Job Crush can't read
+    };
+
+    // Does the work of followEmployerFromLink. Puts the sentence for the user
+    // in sentenceForUser, and returns what happened, so a caller that follows
+    // many links can count each kind of result.
+    FollowOutcome followEmployerAndSayWhatHappened(const QString &pastedLink,
+                                                   const QString &displayName,
+                                                   QString &sentenceForUser);
+
     void persistToSettings() const;
 
     QList<FollowedEmployer> watchedEmployers;

@@ -142,10 +142,22 @@ QString companyNameFromWorkdaySite(const QString &workdayTenant)
 QString FollowedEmployerRoster::followEmployerFromLink(const QString &pastedLink,
                                                       const QString &displayName)
 {
+    QString sentenceForUser;
+    followEmployerAndSayWhatHappened(pastedLink, displayName, sentenceForUser);
+    return sentenceForUser;
+}
+
+FollowedEmployerRoster::FollowOutcome
+FollowedEmployerRoster::followEmployerAndSayWhatHappened(const QString &pastedLink,
+                                                         const QString &displayName,
+                                                         QString &sentenceForUser)
+{
     const QString trimmedLink = pastedLink.trimmed();
     if (trimmedLink.isEmpty()) {
-        return QStringLiteral("Paste a link to any job at the company and Job Crush will "
-                              "work out where their board lives.");
+        sentenceForUser = QStringLiteral(
+            "Paste a link to any job at the company and Job Crush will work out where "
+            "their board lives.");
+        return FollowOutcome::CannotFollow;
     }
 
     AtsBoardDetector boardDetector;
@@ -153,17 +165,19 @@ QString FollowedEmployerRoster::followEmployerFromLink(const QString &pastedLink
 
     if (!boardIdentity.isKnown()) {
         if (boardDetector.isWalledGarden(trimmedLink)) {
-            return QStringLiteral(
+            sentenceForUser = QStringLiteral(
                 "That's a LinkedIn or Indeed link, and Job Crush isn't allowed to read "
                 "those. Open the job on the company's own careers page and paste the "
                 "link from there.");
+            return FollowOutcome::CannotFollow;
         }
-        return QStringLiteral(
+        sentenceForUser = QStringLiteral(
             "Job Crush can watch companies on Greenhouse, Lever, Ashby, SmartRecruiters, "
             "Workday and Taleo. That link isn't one of them. Open a job on the company's "
             "careers page. If the address says greenhouse, lever, ashby, "
             "smartrecruiters, myworkdayjobs, myworkdaysite or taleo anywhere in it, that "
             "link works.");
+        return FollowOutcome::CannotFollow;
     }
 
     const QString boardDisplayName = AtsBoardName::displayNameFor(boardIdentity.boardName);
@@ -173,11 +187,12 @@ QString FollowedEmployerRoster::followEmployerFromLink(const QString &pastedLink
             && boardDisplayName != QStringLiteral("SmartRecruiters")
             && boardDisplayName != QStringLiteral("Workday")
             && boardDisplayName != QStringLiteral("Taleo")) {
-        return QStringLiteral(
+        sentenceForUser = QStringLiteral(
             "That company is on %1, and Job Crush can't read %1 yet. It reads "
             "Greenhouse, Lever, Ashby, SmartRecruiters, Workday and Taleo. It's on the "
             "list.")
             .arg(boardDisplayName);
+        return FollowOutcome::CannotFollow;
     }
 
     // The name the caller gave wins. Without one, a Workday site name is
@@ -193,8 +208,10 @@ QString FollowedEmployerRoster::followEmployerFromLink(const QString &pastedLink
 
     for (const FollowedEmployer &alreadyWatched : watchedEmployers) {
         if (alreadyWatched.asKey().compare(employer.asKey(), Qt::CaseInsensitive) == 0) {
-            return QStringLiteral("You're already watching %1. Their jobs turn up every "
-                                  "time you scout.").arg(alreadyWatched.displayName);
+            sentenceForUser = QStringLiteral("You're already watching %1. Their jobs turn "
+                                             "up every time you scout.")
+                                  .arg(alreadyWatched.displayName);
+            return FollowOutcome::AlreadyWatched;
         }
     }
 
@@ -202,29 +219,40 @@ QString FollowedEmployerRoster::followEmployerFromLink(const QString &pastedLink
     persistToSettings();
     emit followedEmployersChanged();
 
-    return QStringLiteral("Now watching %1 on %2. Their whole board turns up next time "
-                          "you scout.").arg(employer.displayName, boardDisplayName);
+    sentenceForUser = QStringLiteral("Now watching %1 on %2. Their whole board turns up "
+                                     "next time you scout.")
+                          .arg(employer.displayName, boardDisplayName);
+    return FollowOutcome::Added;
 }
 
-// Each company with a follow link goes through followEmployerFromLink. The
-// roster's size before and after tells whether it was added.
+// Each company with a follow link goes through the same steps as a pasted
+// link. Each result is counted by what really happened: added, already
+// watched, or on a board Job Crush can't read. A board it can't read is
+// never counted as "already on your list".
 QString FollowedEmployerRoster::followEveryReadableCompanyOn(const CompanyList &companyList)
 {
     int companiesAdded = 0;
     int companiesAlreadyWatched = 0;
     int companiesNotReadableYet = 0;
+    int companiesOnBoardsNotReadable = 0;
 
     for (const CompanyListEntry &entry : companyList.companies) {
         if (entry.followLink.isEmpty()) {
             ++companiesNotReadableYet;
             continue;
         }
-        const int countBefore = watchedEmployers.count();
-        followEmployerFromLink(entry.followLink, entry.companyName);
-        if (watchedEmployers.count() > countBefore) {
+        QString sentenceNotShown;
+        switch (followEmployerAndSayWhatHappened(entry.followLink, entry.companyName,
+                                                 sentenceNotShown)) {
+        case FollowOutcome::Added:
             ++companiesAdded;
-        } else {
+            break;
+        case FollowOutcome::AlreadyWatched:
             ++companiesAlreadyWatched;
+            break;
+        case FollowOutcome::CannotFollow:
+            ++companiesOnBoardsNotReadable;
+            break;
         }
     }
 
@@ -236,6 +264,11 @@ QString FollowedEmployerRoster::followEveryReadableCompanyOn(const CompanyList &
     if (companiesAlreadyWatched > 0) {
         sentences.append(QStringLiteral("%1 were already on your list.")
                              .arg(companiesAlreadyWatched));
+    }
+    if (companiesOnBoardsNotReadable > 0) {
+        sentences.append(QStringLiteral(
+            "%1 are on a job board Job Crush can't read yet, so they were not added.")
+            .arg(companiesOnBoardsNotReadable));
     }
     if (companiesNotReadableYet > 0) {
         sentences.append(QStringLiteral(
