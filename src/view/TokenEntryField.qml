@@ -12,6 +12,7 @@ import JobCrush
 //   type            → suggestions drop down beneath the field
 //   Up / Down       → move through them
 //   Enter / Tab     → take the highlighted suggestion, or what was typed
+//   Tab, empty box  → move on to the next field
 //   click           → take that suggestion
 //   Backspace empty → remove the last chip
 //   × on a chip     → remove that one
@@ -180,7 +181,15 @@ Item {
 
                 Keys.onReturnPressed: tokenEntryField.commitCurrentEntry()
                 Keys.onEnterPressed: tokenEntryField.commitCurrentEntry()
-                Keys.onTabPressed: tokenEntryField.commitCurrentEntry()
+                // Tab adds what was typed. With nothing typed, Tab is left
+                // alone so the cursor can move on to the next field.
+                Keys.onTabPressed: function(keyEvent) {
+                    if (tokenTextInput.text.trim().length === 0) {
+                        keyEvent.accepted = false
+                        return
+                    }
+                    tokenEntryField.commitCurrentEntry()
+                }
 
                 Keys.onEscapePressed: {
                     tokenEntryField.currentSuggestions = []
