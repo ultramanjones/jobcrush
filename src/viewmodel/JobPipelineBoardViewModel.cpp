@@ -121,7 +121,7 @@ JobPipelineBoardViewModel::JobPipelineBoardViewModel(JobPipelines &pipelines,
     , activeJobs(activeJobsFolder)
     , scout(jobScout)
     , preferences(appPreferences)
-    , campaignAndPacketRemover(campaignRemover)
+    , campaignRemover(campaignRemover)
 {
     // A card's folder path is part of the card. When a folder is made the
     // cards are served again so the link shows.
@@ -688,8 +688,8 @@ void JobPipelineBoardViewModel::removeCardFromBoard(qint64 jobApplicationId)
         }
     }
 
-    // The card and its packet come off together. See CampaignRemover.
-    if (!campaignAndPacketRemover.removeCampaignAndItsPacket(jobApplicationId)) {
+    // The card comes off. Its documents are kept. See CampaignRemover.
+    if (!campaignRemover.removeCampaign(jobApplicationId)) {
         setLastActionText(QStringLiteral("That card wouldn't come off the board. "
                                          "Nothing has changed."));
         return;

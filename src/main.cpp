@@ -175,10 +175,8 @@ int main(int argc, char *argv[])
     // read and edit packets through this, not through the repository.
     ApplicationPacketKeeper applicationPacketKeeper(stagedDocumentRepository);
 
-    // Takes a campaign off the board together with its packet, in one
-    // transaction.
-    CampaignRemover campaignRemover(jobCrushDatabase, jobApplicationRepository,
-                                    stagedDocumentRepository, jobPipelines);
+    // Takes a campaign off the board. Its documents are kept.
+    CampaignRemover campaignRemover(jobApplicationRepository, jobPipelines);
 
     // Crushing a job starts its packet. The checklist costs nothing and needs
     // no brain, so every crushed job has something in it from the first

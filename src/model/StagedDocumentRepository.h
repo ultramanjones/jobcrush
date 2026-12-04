@@ -45,8 +45,8 @@ public:
     bool replaceGeneratedDocument(StagedDocument &stagedDocument,
                                   bool &wasRefusedBecauseUserEdited);
 
-    // Deletes a whole packet. CampaignRemover calls this when a campaign is
-    // deleted, in the same transaction as the campaign.
+    // Deletes a whole packet. Nothing calls this today: removing a card
+    // keeps its documents, so the user can look back at what they sent.
     bool removePacketForApplication(qint64 jobApplicationId);
 
     // Why the last write or query failed.

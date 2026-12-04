@@ -11,8 +11,9 @@
 #include "model/PostingSourceRepository.h"
 #include "model/StagedDocumentRepository.h"
 
-// Tests for CampaignRemover, which takes a campaign off the board and
-// deletes its packet in one transaction. Uses a database in a temporary
+// Tests for CampaignRemover, which takes a campaign off the board. The
+// job's documents (its packet) are kept, so the user can look back at what
+// they sent. Uses a database in a temporary
 // folder, never the real one.
 class TestCampaignRemover : public QObject {
     Q_OBJECT
@@ -83,14 +84,15 @@ private slots:
         database.reset();
     }
 
-    void removingACampaignRemovesItsPacketAndRefreshesTheBoard()
+    void removingACampaignKeepsItsPacketAndRefreshesTheBoard()
     {
-        CampaignRemover remover(*database, *campaignRepository, *packetRepository, *board);
+        CampaignRemover remover(*campaignRepository, *board);
         QCOMPARE(board->everyTargetedJob().count(), 2);
 
-        QVERIFY(remover.removeCampaignAndItsPacket(campaignId));
+        QVERIFY(remover.removeCampaign(campaignId));
 
-        QCOMPARE(packetRepository->countForApplication(campaignId), 0);
+        // The card is gone, and its documents are kept.
+        QCOMPARE(packetRepository->countForApplication(campaignId), 1);
         QCOMPARE(packetRepository->countForApplication(otherCampaignId), 1);
         QCOMPARE(campaignRepository->loadAllJobApplications().count(), 1);
         QCOMPARE(board->everyTargetedJob().count(), 1);
@@ -104,10 +106,10 @@ private slots:
                      "BEGIN SELECT RAISE(ABORT, 'refused by the test'); END")),
                  qPrintable(triggerQuery.lastError().text()));
 
-        CampaignRemover remover(*database, *campaignRepository, *packetRepository, *board);
-        QVERIFY(!remover.removeCampaignAndItsPacket(campaignId));
+        CampaignRemover remover(*campaignRepository, *board);
+        QVERIFY(!remover.removeCampaign(campaignId));
 
-        // Both deletes are undone together, so the packet is still there.
+        // Nothing was removed: the card and its documents are both still there.
         QCOMPARE(packetRepository->countForApplication(campaignId), 1);
         QCOMPARE(campaignRepository->loadAllJobApplications().count(), 2);
     }

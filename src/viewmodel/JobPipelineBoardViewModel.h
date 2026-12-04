@@ -188,7 +188,7 @@ private:
     ActiveJobsFolder &activeJobs;
     JobScout &scout;
     AppPreferences &preferences;
-    CampaignRemover &campaignAndPacketRemover;
+    CampaignRemover &campaignRemover;
     int boardChangeCounter = 0;
     QString lastActionSentence;
 

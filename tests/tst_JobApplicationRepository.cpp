@@ -12,7 +12,7 @@ class TestJobApplicationRepository : public QObject {
     Q_OBJECT
 
 private slots:
-    void removingACampaignDeletesOnlyTheCampaignRow()
+    void removingACampaignKeepsItsPacket()
     {
         QTemporaryDir workFolder;
         QVERIFY(workFolder.isValid());
@@ -51,8 +51,8 @@ private slots:
 
         QVERIFY(campaignRepository.removeJobApplication(campaign.jobApplicationId));
 
-        // The repository deletes only its own row. Deleting the packet too is
-        // CampaignRemover's job, in the Logic layer. See tst_CampaignRemover.
+        // The repository deletes only its own row. The job's documents are
+        // kept, so the user can look back at what they sent.
         QCOMPARE(packetRepository.countForApplication(campaign.jobApplicationId), 1);
         QCOMPARE(packetRepository.countForApplication(otherCampaign.jobApplicationId), 1);
         QCOMPARE(campaignRepository.loadAllJobApplications().count(), 1);

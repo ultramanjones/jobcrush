@@ -43,13 +43,6 @@ public:
     // The live connection, for repositories only.
     QSqlDatabase &connection();
 
-    // A transaction across more than one repository. The Logic layer uses
-    // these when one operation must change two tables or none. Each returns
-    // false on failure, with the reason in lastErrorText().
-    bool startTransaction();
-    bool commitTransaction();
-    bool rollBackTransaction();
-
     // Why the last open or schema step failed.
     QString lastErrorText() const;
 
