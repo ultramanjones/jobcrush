@@ -106,7 +106,8 @@ QString ProDocsIntake::acceptDroppedFiles(const QStringList &droppedFilePaths)
         const QString storedFilePath = copyIntoDocumentStorage(droppedFilePath);
         if (storedFilePath.isEmpty()) {
             refusalReasons.append(
-                QStringLiteral("Job Crush couldn't make its own copy of %1.")
+                QStringLiteral("Job Crush couldn't make its own copy of %1. Close any "
+                               "program that has it open, then drop it in again.")
                     .arg(QFileInfo(droppedFilePath).fileName()));
             continue;
         }
@@ -129,7 +130,8 @@ QString ProDocsIntake::acceptDroppedFiles(const QStringList &droppedFilePaths)
 
         if (!repository.insertProfessionalDocument(professionalDocument)) {
             refusalReasons.append(
-                QStringLiteral("Job Crush couldn't file %1 — %2")
+                QStringLiteral("Job Crush couldn't file %1 — %2. Drop it in again. If it "
+                               "fails again, close Job Crush and open it again first.")
                     .arg(professionalDocument.displayName, repository.lastErrorText()));
             continue;
         }
@@ -164,14 +166,18 @@ QString ProDocsIntake::acceptDroppedFiles(const QStringList &droppedFilePaths)
     QStringList spokenParts;
     if (acceptedCount > 0) {
         spokenParts.append(acceptedCount == 1
-            ? QStringLiteral("Got it — filed under ProDocs.")
-            : QStringLiteral("Got them — %1 files filed under ProDocs.").arg(acceptedCount));
+            ? QStringLiteral("Got it — filed under ProDocs. Check the jobs and schooling "
+                             "Job Crush read from it, below.")
+            : QStringLiteral("Got them — %1 files filed under ProDocs. Check the jobs "
+                             "and schooling Job Crush read from them, below.")
+                  .arg(acceptedCount));
     }
     spokenParts += extractionNotes;
     spokenParts += refusalReasons;
 
     if (spokenParts.isEmpty()) {
-        return QStringLiteral("Nothing came through — try dropping the file again.");
+        return QStringLiteral("Nothing came through. Drag a PDF, Word or text file from your "
+                              "computer onto the window. A folder will not work.");
     }
     return spokenParts.join(QStringLiteral("  "));
 }
@@ -318,7 +324,8 @@ QString ProDocsIntake::rereadEveryDocument()
     // Throw away only what Job Crush guessed. Confirmed and hand-typed entries
     // are the user's work and survive untouched.
     if (!careerHistoryRepository.removeUnconfirmedEntries()) {
-        return QStringLiteral("Job Crush couldn't clear its earlier readings — %1")
+        return QStringLiteral("Job Crush couldn't clear its earlier readings — %1. Close Job "
+                              "Crush, open it again, and read your documents again.")
             .arg(careerHistoryRepository.lastErrorText());
     }
 

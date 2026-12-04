@@ -32,7 +32,8 @@ DocumentTextExtractor::extractFromPlainTextFile(const QString &filePath) const
         qWarning().noquote() << QStringLiteral(
             "DocumentTextExtractor::extractFromPlainTextFile: could not open \"%1\" — %2")
                 .arg(filePath, textFile.errorString());
-        return { QString(), QStringLiteral("Job Crush couldn't open that file to read it.") };
+        return { QString(), QStringLiteral("Job Crush couldn't open that file to read it. Close any "
+                                           "program that has it open, then drop it in again.") };
     }
     QTextStream textStream(&textFile);
     return { textStream.readAll(), QString() };
@@ -49,7 +50,9 @@ DocumentTextExtractor::extractFromPortableDocument(const QString &filePath) cons
             " — QPdfDocument error %2").arg(filePath).arg(static_cast<int>(loadError));
         return { QString(),
                  QStringLiteral("That PDF wouldn't open — it may be password "
-                                "protected or damaged.") };
+                                "protected or damaged. Remove the password, or save "
+                                "a fresh PDF from the program that made it, then "
+                                "drop that in.") };
     }
 
     // Counted page by page, not added up and judged at the end.
@@ -114,7 +117,8 @@ DocumentTextExtractor::extractFromPortableDocument(const QString &filePath) cons
             QStringLiteral("%1 of the %2 pages in this PDF are pictures rather than "
                            "words, so Job Crush read the rest and could not read those. "
                            "Anything on them is missing from your experience and "
-                           "schooling.")
+                           "schooling. Drop in the original digital copy to get "
+                           "them, or add what is missing by hand.")
                 .arg(pagesThatArePictures)
                 .arg(result.pageCount);
         return result;
@@ -167,7 +171,9 @@ DocumentTextExtractor::extractTextFromFileByKind(const QString &filePath) const
         // Not a failure. An image was never going to have words in it, and
         // Job Crush keeps it for a profile picture or a letterhead.
         return { QString(), QStringLiteral("Kept as a picture — there's no text in an "
-                                           "image to read.") };
+                                           "image to read. If it is a picture of a "
+                                           "resume, drop in the original document "
+                                           "instead.") };
     }
 
     // .rtf and .odt are accepted and stored, but there is no reader for them
