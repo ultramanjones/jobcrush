@@ -12,10 +12,10 @@
 #include <QRegularExpression>
 #include <QUrl>
 
-#include "../model/ProfessionalDocumentRepository.h"
 #include "../logic/AppPreferences.h"
 #include "../logic/exporting/ExportFolder.h"
 #include "../logic/exporting/ExportFormat.h"
+#include "../logic/prodocs/DocumentFileSizeText.h"
 #include "../logic/prodocs/DocumentKind.h"
 #include "../logic/prodocs/ProDocsIntake.h"
 
@@ -38,36 +38,6 @@ QString importedWhenTextFor(const QDateTime &importedTimestamp)
                                                              QStringLiteral("MMMM d")));
 }
 
-const qint64 bytesPerKilobyte = 1024;
-const qint64 bytesPerMegabyte = 1024 * 1024;
-
-// Used to get the one digit after the point in "2.3 MB". A true tenth of a
-// megabyte is 104,857.6 bytes. This is 1024 * 105 = 107,520 bytes, a little
-// more than a true tenth, so the digit can read one lower than it should
-// near the top of each tenth. It never reaches 10.
-const qint64 bytesPerTenthOfMegabyte = 1024 * 105;
-
-// "812 bytes", "54 KB", "2.3 MB". Each step rounds down.
-// Under a kilobyte: the exact byte count.
-// Under a megabyte: whole kilobytes.
-// Otherwise: whole megabytes, a point, then the leftover bytes past the
-// whole megabytes divided into tenths, as one digit.
-QString fileSizeTextFor(qint64 fileSizeBytes)
-{
-    if (fileSizeBytes <= 0) {
-        return QString();
-    }
-    if (fileSizeBytes < bytesPerKilobyte) {
-        return QStringLiteral("%1 bytes").arg(fileSizeBytes);
-    }
-    if (fileSizeBytes < bytesPerMegabyte) {
-        return QStringLiteral("%1 KB").arg(fileSizeBytes / bytesPerKilobyte);
-    }
-    return QStringLiteral("%1.%2 MB")
-        .arg(fileSizeBytes / bytesPerMegabyte)
-        .arg((fileSizeBytes % bytesPerMegabyte) / bytesPerTenthOfMegabyte);
-}
-
 // The word count tells the user whether a document really loaded.
 // "2,140 words" says their resume is in. "no readable text" says it is not.
 // A file size or a green tick cannot tell them either thing.
@@ -87,14 +57,12 @@ QString wordCountTextFor(const QString &extractedText)
 } // namespace
 
 ProfessionalDocumentListViewModel::ProfessionalDocumentListViewModel(
-    ProfessionalDocumentRepository &documentRepository,
     ProDocsIntake &intake,
     AppPreferences &preferences,
     MoonlightDocumentCleanup &documentCleanup,
     const QString &dataFolderPath,
     QObject *parent)
     : QAbstractListModel(parent)
-    , repository(documentRepository)
     , proDocsIntake(intake)
     , appPreferences(preferences)
     , moonlightCleanup(documentCleanup)
@@ -116,7 +84,7 @@ ProfessionalDocumentListViewModel::ProfessionalDocumentListViewModel(
 void ProfessionalDocumentListViewModel::reloadDocuments()
 {
     beginResetModel();
-    loadedDocuments = repository.loadAllProfessionalDocuments();
+    loadedDocuments = proDocsIntake.loadAllProfessionalDocuments();
     endResetModel();
     emit documentsChanged();
 }
@@ -195,9 +163,10 @@ void ProfessionalDocumentListViewModel::acceptDroppedFiles(const QStringList &dr
     reportOutcome(proDocsIntake.acceptDroppedFiles(localFilePaths));
 }
 
-QStringList ProfessionalDocumentListViewModel::selectableDocumentKinds() const
+QString ProfessionalDocumentListViewModel::nextDocumentKindAfter(
+    const QString &documentKind) const
 {
-    return DocumentKind::allDocumentKinds();
+    return DocumentKind::nextDocumentKindAfter(documentKind);
 }
 
 QString ProfessionalDocumentListViewModel::documentKindLabel(const QString &documentKind) const
@@ -212,11 +181,11 @@ void ProfessionalDocumentListViewModel::setDocumentKindAt(int rowIndex,
         return;
     }
     const qint64 professionalDocumentId = loadedDocuments.at(rowIndex).professionalDocumentId;
-    if (!repository.updateDocumentKind(professionalDocumentId, documentKind)) {
+    if (!proDocsIntake.setDocumentKind(professionalDocumentId, documentKind)) {
         qWarning().noquote() << QStringLiteral(
             "ProfessionalDocumentListViewModel::setDocumentKindAt: could not set kind "
             "\"%1\" on document %2 — %3")
-                .arg(documentKind).arg(professionalDocumentId).arg(repository.lastErrorText());
+                .arg(documentKind).arg(professionalDocumentId).arg(proDocsIntake.lastDocumentErrorText());
         return;
     }
     reloadDocuments();
@@ -239,12 +208,12 @@ void ProfessionalDocumentListViewModel::removeDocumentAt(int rowIndex)
                 .arg(professionalDocument.storedFilePath)
                 .arg(professionalDocument.professionalDocumentId);
     }
-    if (!repository.removeProfessionalDocument(professionalDocument.professionalDocumentId)) {
+    if (!proDocsIntake.removeProfessionalDocumentRecord(professionalDocument.professionalDocumentId)) {
         qWarning().noquote() << QStringLiteral(
             "ProfessionalDocumentListViewModel::removeDocumentAt: could not remove "
             "document %1 — %2")
                 .arg(professionalDocument.professionalDocumentId)
-                .arg(repository.lastErrorText());
+                .arg(proDocsIntake.lastDocumentErrorText());
         return;
     }
     reloadDocuments();

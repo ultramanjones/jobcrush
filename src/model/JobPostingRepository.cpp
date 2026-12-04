@@ -260,9 +260,14 @@ bool JobPostingRepository::markJobPostingAsHandAdded(qint64 jobPostingId)
 {
     QSqlQuery updateQuery(jobCrushDatabase.connection());
     updateQuery.prepare(QStringLiteral(
-        "UPDATE jobPosting SET scoutSource = :scoutSource "
+        "UPDATE jobPosting SET scoutSource = :scoutSource, "
+        "  handAddedTimestamp = :handAddedTimestamp "
         "WHERE jobPostingId = :jobPostingId"));
     updateQuery.bindValue(QStringLiteral(":scoutSource"), ScoutSourceText::You);
+    // The time the user added it. discoveredTimestamp keeps the time the
+    // sweep found it. loadHandAddedJobPostings sorts by this time.
+    updateQuery.bindValue(QStringLiteral(":handAddedTimestamp"),
+                          timestampTextOrEmpty(QDateTime::currentDateTime()));
     updateQuery.bindValue(QStringLiteral(":jobPostingId"), jobPostingId);
 
     return runQuery(updateQuery, "markJobPostingAsHandAdded",
@@ -381,15 +386,20 @@ QList<JobPosting> JobPostingRepository::loadHandAddedJobPostings()
 {
     QList<JobPosting> handAddedJobPostings;
 
-    // Sorted newest first by discoveredTimestamp, the time Job Crush first
-    // stored the job, not by the date the employer posted it. If the user
-    // added an old posting a minute ago, it is the job they are looking for,
-    // so it goes at the top. For a job a sweep stored first and the user
-    // pasted in later, discoveredTimestamp is still the time of the sweep.
+    // Sorted newest first by the time the user added the job, not by the
+    // date the employer posted it. If the user added an old posting a minute
+    // ago, it is the job they are looking for, so it goes at the top.
+    //
+    // For a job the user typed or pasted in first, that time is
+    // discoveredTimestamp. For a job a sweep stored first and the user pasted
+    // in later, it is handAddedTimestamp. discoveredTimestamp still holds the
+    // time of the sweep. handAddedTimestamp is empty on every other row.
     QSqlQuery selectQuery(jobCrushDatabase.connection());
     selectQuery.prepare(QStringLiteral(
         "SELECT * FROM jobPosting WHERE scoutSource = :scoutSource "
-        "ORDER BY discoveredTimestamp DESC, jobPostingId DESC"));
+        "ORDER BY CASE WHEN handAddedTimestamp <> '' THEN handAddedTimestamp "
+        "              ELSE discoveredTimestamp END DESC, "
+        "         jobPostingId DESC"));
     selectQuery.bindValue(QStringLiteral(":scoutSource"), ScoutSourceText::You);
     if (!runQuery(selectQuery, "loadHandAddedJobPostings",
                   QStringLiteral("the hand-added job postings"))) {
@@ -468,4 +478,12 @@ bool JobPostingRepository::finishManyChanges()
     commitQuery.prepare(QStringLiteral("COMMIT"));
     return runQuery(commitQuery, "finishManyChanges",
                     QStringLiteral("saving a batch of changes"));
+}
+
+bool JobPostingRepository::cancelManyChanges()
+{
+    QSqlQuery rollbackQuery(jobCrushDatabase.connection());
+    rollbackQuery.prepare(QStringLiteral("ROLLBACK"));
+    return runQuery(rollbackQuery, "cancelManyChanges",
+                    QStringLiteral("throwing away a batch of changes that did not save"));
 }

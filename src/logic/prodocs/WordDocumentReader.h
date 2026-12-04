@@ -15,4 +15,8 @@ public:
     // The document's readable text. Empty when the file could not be read;
     // reasonText then says why, in words meant for the user.
     QString readTextFrom(const QString &wordDocumentFilePath, QString &reasonText) const;
+
+    // Turns the XML inside word/document.xml into plain text. readTextFrom
+    // calls this. It is public so a test can check it without a .docx file.
+    static QString plainTextFromWordXml(const QString &documentXml);
 };

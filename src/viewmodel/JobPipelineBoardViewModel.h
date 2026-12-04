@@ -9,6 +9,7 @@
 
 class ActiveJobsFolder;
 class AppPreferences;
+class CampaignRemover;
 class JobScout;
 class JobPipelines;
 class PostingStillListedChecker;
@@ -50,6 +51,7 @@ public:
                               ActiveJobsFolder &activeJobsFolder,
                               JobScout &jobScout,
                               AppPreferences &appPreferences,
+                              CampaignRemover &campaignRemover,
                               QObject *parent = nullptr);
 
     int boardRevision() const;
@@ -186,6 +188,7 @@ private:
     ActiveJobsFolder &activeJobs;
     JobScout &scout;
     AppPreferences &preferences;
+    CampaignRemover &campaignAndPacketRemover;
     int boardChangeCounter = 0;
     QString lastActionSentence;
 

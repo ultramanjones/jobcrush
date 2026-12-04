@@ -1,6 +1,6 @@
 #include "StagedJobListViewModel.h"
 
-#include "../model/StagedDocumentRepository.h"
+#include "../logic/tasks/ApplicationPacketKeeper.h"
 #include "../logic/tasks/StagingWorkbench.h"
 
 namespace {
@@ -23,12 +23,12 @@ QString stageDisplayNameFor(PipelineStage pipelineStage)
 } // namespace
 
 StagedJobListViewModel::StagedJobListViewModel(JobPipelines &board,
-                                               StagedDocumentRepository &packetRepository,
+                                               ApplicationPacketKeeper &packetKeeper,
                                                StagingWorkbench &workbench,
                                                QObject *parent)
     : QAbstractListModel(parent)
     , jobPipelines(board)
-    , stagedDocumentRepository(packetRepository)
+    , applicationPacketKeeper(packetKeeper)
 {
     connect(&board, &JobPipelines::boardChanged, this, [this]() { reload(); });
     connect(&workbench, &StagingWorkbench::packetChanged, this, [this](qint64) { reload(); });
@@ -44,9 +44,9 @@ void StagedJobListViewModel::reload()
     for (const TargetedJob &targetedJob : jobPipelines.everyOpenTargetedJob()) {
         StagedJobRow row;
         row.targetedJob = targetedJob;
-        row.pieceCount = stagedDocumentRepository.countForApplication(
+        row.pieceCount = applicationPacketKeeper.pieceCountFor(
             targetedJob.campaign.jobApplicationId);
-        row.approvedCount = stagedDocumentRepository.approvedCountForApplication(
+        row.approvedCount = applicationPacketKeeper.approvedPieceCountFor(
             targetedJob.campaign.jobApplicationId);
         loadedRows.append(row);
     }

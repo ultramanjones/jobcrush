@@ -7,6 +7,7 @@
 #include <QUrlQuery>
 #include <QVariantMap>
 
+#include "../logic/pipelines/CampaignRemover.h"
 #include "../logic/AppPreferences.h"
 #include "../logic/activejobs/ActiveJobsFolder.h"
 #include "../logic/jobscout/AtsBoardIdentity.h"
@@ -112,6 +113,7 @@ JobPipelineBoardViewModel::JobPipelineBoardViewModel(JobPipelines &pipelines,
                                                      ActiveJobsFolder &activeJobsFolder,
                                                      JobScout &jobScout,
                                                      AppPreferences &appPreferences,
+                                                     CampaignRemover &campaignRemover,
                                                      QObject *parent)
     : QObject(parent)
     , board(pipelines)
@@ -119,6 +121,7 @@ JobPipelineBoardViewModel::JobPipelineBoardViewModel(JobPipelines &pipelines,
     , activeJobs(activeJobsFolder)
     , scout(jobScout)
     , preferences(appPreferences)
+    , campaignAndPacketRemover(campaignRemover)
 {
     // A card's folder path is part of the card. When a folder is made the
     // cards are served again so the link shows.
@@ -685,7 +688,8 @@ void JobPipelineBoardViewModel::removeCardFromBoard(qint64 jobApplicationId)
         }
     }
 
-    if (!board.removeFromBoard(jobApplicationId)) {
+    // The card and its packet come off together. See CampaignRemover.
+    if (!campaignAndPacketRemover.removeCampaignAndItsPacket(jobApplicationId)) {
         setLastActionText(QStringLiteral("That card wouldn't come off the board. "
                                          "Nothing has changed."));
         return;

@@ -11,6 +11,8 @@ namespace {
 // fixed by the Office Open XML standard, not chosen by whoever saved the file.
 const QString wordBodyEntryName = QStringLiteral("word/document.xml");
 
+} // namespace
+
 // Turns Word's XML into plain readable text.
 //
 // The tags that matter:
@@ -29,9 +31,10 @@ const QString wordBodyEntryName = QStringLiteral("word/document.xml");
 // The steps, in order:
 //   1. Turn the tags above into line breaks and tabs.
 //   2. Delete every other tag. What is left is the text inside <w:t>.
-//   3. Turn XML escapes such as &amp; back into the characters they stand for.
+//   3. Turn XML escapes such as &amp; and &#8217; back into the characters
+//      they stand for, in one pass.
 //   4. Tidy up the blank space left behind.
-QString plainTextFromWordXml(const QString &documentXml)
+QString WordDocumentReader::plainTextFromWordXml(const QString &documentXml)
 {
     QString workingText = documentXml;
 
@@ -67,14 +70,60 @@ QString plainTextFromWordXml(const QString &documentXml)
     static const QRegularExpression anyTagPattern(QStringLiteral("<[^>]*>"));
     workingText.remove(anyTagPattern);
 
-    // Step 3. XML's five escapes, plus the non-breaking space Word uses
-    // often. Numeric escapes such as &#8217; are not decoded and stay as
-    // they are.
-    workingText.replace(QStringLiteral("&amp;"),  QStringLiteral("&"));
-    workingText.replace(QStringLiteral("&lt;"),   QStringLiteral("<"));
-    workingText.replace(QStringLiteral("&gt;"),   QStringLiteral(">"));
-    workingText.replace(QStringLiteral("&quot;"), QStringLiteral("\""));
-    workingText.replace(QStringLiteral("&apos;"), QStringLiteral("'"));
+    // Step 3. Decode XML's escapes in ONE pass, left to right. Each escape
+    // is decoded once, and the text it turns into is never read again. So
+    // "&amp;lt;" becomes "&lt;", which is what the document says. Decoding
+    // "&amp;" first and then "&lt;" would wrongly give "<".
+    //
+    // The escapes:
+    //   &amp; &lt; &gt; &quot; &apos;   the five named ones
+    //   &#8217;                          a character by its decimal number
+    //   &#x2019;                         a character by its hex number
+    // A number that is not a real character is left as it is.
+    //
+    // Then the non-breaking space Word uses often becomes a plain space.
+    static const QRegularExpression escapePattern(
+        QStringLiteral("&(amp|lt|gt|quot|apos|#[0-9]+|#[xX][0-9a-fA-F]+);"));
+    QString decodedText;
+    int copiedUpTo = 0;
+    QRegularExpressionMatchIterator escapes = escapePattern.globalMatch(workingText);
+    while (escapes.hasNext()) {
+        const QRegularExpressionMatch escape = escapes.next();
+        decodedText += workingText.mid(copiedUpTo, escape.capturedStart() - copiedUpTo);
+        copiedUpTo = escape.capturedEnd();
+
+        const QString escapeName = escape.captured(1);
+        if (escapeName == QStringLiteral("amp")) {
+            decodedText += QLatin1Char('&');
+        } else if (escapeName == QStringLiteral("lt")) {
+            decodedText += QLatin1Char('<');
+        } else if (escapeName == QStringLiteral("gt")) {
+            decodedText += QLatin1Char('>');
+        } else if (escapeName == QStringLiteral("quot")) {
+            decodedText += QLatin1Char('"');
+        } else if (escapeName == QStringLiteral("apos")) {
+            decodedText += QLatin1Char('\'');
+        } else {
+            // A number escape. "#x..." is hex. "#..." is decimal.
+            const bool isHex = escapeName.at(1) == QLatin1Char('x')
+                || escapeName.at(1) == QLatin1Char('X');
+            bool numberRead = false;
+            const uint characterNumber = isHex
+                ? escapeName.mid(2).toUInt(&numberRead, 16)
+                : escapeName.mid(1).toUInt(&numberRead, 10);
+            const bool isRealCharacter = numberRead && characterNumber > 0
+                && characterNumber <= 0x10FFFF
+                && !(characterNumber >= 0xD800 && characterNumber <= 0xDFFF);
+            if (isRealCharacter) {
+                const char32_t character = characterNumber;
+                decodedText += QString::fromUcs4(&character, 1);
+            } else {
+                decodedText += escape.captured(0);
+            }
+        }
+    }
+    decodedText += workingText.mid(copiedUpTo);
+    workingText = decodedText;
     workingText.replace(QChar(0x00A0), QLatin1Char(' '));
 
     // Step 4. Tidy the blank space that stripping always leaves behind.
@@ -88,8 +137,6 @@ QString plainTextFromWordXml(const QString &documentXml)
 
     return workingText.trimmed();
 }
-
-} // namespace
 
 QString WordDocumentReader::readTextFrom(const QString &wordDocumentFilePath,
                                          QString &reasonText) const

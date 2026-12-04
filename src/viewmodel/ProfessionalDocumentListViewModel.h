@@ -11,7 +11,6 @@
 class AppPreferences;
 class MoonlightDocumentCleanup;
 class ProDocsIntake;
-class ProfessionalDocumentRepository;
 
 // ProfessionalDocumentListViewModel
 //
@@ -43,8 +42,7 @@ public:
         WordCountTextRole
     };
 
-    ProfessionalDocumentListViewModel(ProfessionalDocumentRepository &documentRepository,
-                                      ProDocsIntake &intake,
+    ProfessionalDocumentListViewModel(ProDocsIntake &intake,
                                       AppPreferences &preferences,
                                       MoonlightDocumentCleanup &documentCleanup,
                                       const QString &applicationDataFolderPath,
@@ -60,8 +58,9 @@ public:
     // The drop basket hands over what landed on the window.
     Q_INVOKABLE void acceptDroppedFiles(const QStringList &droppedFilePaths);
 
-    // Classification is a guess, so correcting it costs one click.
-    Q_INVOKABLE QStringList selectableDocumentKinds() const;
+    // Classification is a guess, so correcting it costs one click. Returns
+    // the kind the click moves to. The Logic layer decides the order.
+    Q_INVOKABLE QString nextDocumentKindAfter(const QString &documentKind) const;
     Q_INVOKABLE QString documentKindLabel(const QString &documentKind) const;
     Q_INVOKABLE void setDocumentKindAt(int rowIndex, const QString &documentKind);
 
@@ -119,7 +118,6 @@ private:
 
     void reportOutcome(const QString &outcomeText);
 
-    ProfessionalDocumentRepository &repository;
     ProDocsIntake &proDocsIntake;
     AppPreferences &appPreferences;
     MoonlightDocumentCleanup &moonlightCleanup;

@@ -75,6 +75,29 @@ private slots:
         QVERIFY(javascriptScore < 8);
     }
 
+    void aTargetOfOnlyRoleWordsKeepsItsFullPartialPoints()
+    {
+        JobSearchProfile profile;
+        profile.setTargetJobTitles({ QStringLiteral("Software Engineer") });
+        const ProspectScorer scorer(profile);
+
+        // Every word of the target is in the title, just in another order.
+        // That is a good match, so it gets the full 35 partial points.
+        const int reorderedScore =
+            scorer.scoreJobPosting(postingWith(QStringLiteral("Engineer, Software")))
+                .matchScoreOutOfOneHundred;
+        QCOMPARE(reorderedScore, 35);
+
+        // Only one of the two words matches, and it is a common role word.
+        // That is a weak match, so the points are cut to a quarter: 17 / 4.
+        for (const QString &weakTitle : { QStringLiteral("Sales Engineer"),
+                                          QStringLiteral("Mechanical Engineer"),
+                                          QStringLiteral("Software Sales Manager") }) {
+            QCOMPARE(scorer.scoreJobPosting(postingWith(weakTitle)).matchScoreOutOfOneHundred,
+                     4);
+        }
+    }
+
     void javaDoesNotMatchJavaScript()
     {
         JobSearchProfile profile;
@@ -147,6 +170,62 @@ private slots:
                     .isEmpty());
     }
 
+    // Each row: the place the user named, the job's location, and whether
+    // they should count as the same place.
+    void placeMatching_data()
+    {
+        QTest::addColumn<QString>("userPlace");
+        QTest::addColumn<QString>("jobLocation");
+        QTest::addColumn<bool>("shouldMatch");
+
+        const auto row = [](const char *name, const char *userPlace,
+                            const char *jobLocation, bool shouldMatch) {
+            QTest::newRow(name) << QString::fromUtf8(userPlace)
+                                << QString::fromUtf8(jobLocation) << shouldMatch;
+        };
+
+        // The same place, written different ways. These must match.
+        row("full state name", "Pittsburgh, Pennsylvania", "Pittsburgh, PA", true);
+        row("user adds USA", "Pittsburgh, PA, USA", "Pittsburgh, PA", true);
+        row("user adds zip", "Pittsburgh, PA 15222", "Pittsburgh, PA", true);
+        row("job adds USA", "Pittsburgh, PA", "Pittsburgh PA, USA", true);
+        row("job adds zip", "Pittsburgh, PA", "Pittsburgh, PA 15222", true);
+        row("greater area", "Greater Pittsburgh Area", "Pittsburgh, PA", true);
+        row("metro", "Pittsburgh Metro", "Pittsburgh, PA", true);
+        row("job says greater area", "Pittsburgh, PA", "Greater Pittsburgh Area", true);
+        row("city word", "New York City", "New York, NY", true);
+        row("plain new york", "New York", "New York, NY", true);
+        row("saint and st", "Saint Louis", "St. Louis, MO", true);
+        row("fort and ft", "Fort Worth, TX", "Ft. Worth, TX", true);
+        row("bay area", "San Francisco Bay Area", "San Francisco, CA", true);
+        row("state code alone", "PA", "Pittsburgh, PA", true);
+
+        // Different places that share a word. These must not match.
+        row("new jersey", "New York", "Newark, New Jersey", false);
+        row("york pa", "New York", "York, PA", false);
+        row("same state other city", "Pittsburgh, PA", "Erie, PA", false);
+        row("united kingdom", "United States", "United Kingdom", false);
+        row("same city other state", "Portland, OR", "Portland, ME", false);
+        row("state code inside a word", "PA", "Palo Alto, CA", false);
+        // Suburbs do not match yet. The Owner will decide that later.
+        row("suburb", "Pittsburgh, PA", "Cranberry Township, PA", false);
+    }
+
+    void placeMatching()
+    {
+        QFETCH(QString, userPlace);
+        QFETCH(QString, jobLocation);
+        QFETCH(bool, shouldMatch);
+
+        JobSearchProfile profile;
+        profile.addPreferredWorkLocation(userPlace);
+        const ProspectScorer scorer(profile);
+
+        const QString matchedPlace = scorer.matchedWorkLocationFor(
+            postingWith(QStringLiteral("x"), {}, jobLocation));
+        QCOMPARE(matchedPlace, shouldMatch ? userPlace : QString());
+    }
+
     void remoteAndPlacelessJobsAreAlwaysInsideTheSearchArea()
     {
         JobSearchProfile profile;
@@ -194,6 +273,45 @@ private slots:
         QCOMPARE(scorer.scoreJobPosting(posting).matchScoreOutOfOneHundred, 5);
 
         posting.salaryText = QStringLiteral("$90,000 - $110,000");
+        QCOMPARE(scorer.scoreJobPosting(posting).matchScoreOutOfOneHundred, 0);
+    }
+
+    void hourlyPayIsReadAsAYearOfFullTimeHours()
+    {
+        JobSearchProfile profile;
+        profile.setMinimumAcceptableSalary(90000);
+        const ProspectScorer scorer(profile);
+
+        JobPosting posting = postingWith(QStringLiteral("x"));
+        // $45 an hour for 2080 hours is $93,600 a year. That meets $90,000.
+        posting.salaryText = QStringLiteral("$45/hour");
+        QCOMPARE(scorer.scoreJobPosting(posting).matchScoreOutOfOneHundred, 5);
+
+        posting.salaryText = QStringLiteral("$40 - $45 per hour");
+        QCOMPARE(scorer.scoreJobPosting(posting).matchScoreOutOfOneHundred, 5);
+
+        posting.salaryText = QStringLiteral("$45/hr");
+        QCOMPARE(scorer.scoreJobPosting(posting).matchScoreOutOfOneHundred, 5);
+
+        // $40 an hour is $83,200 a year. That does not meet $90,000.
+        posting.salaryText = QStringLiteral("$40 hourly");
+        QCOMPARE(scorer.scoreJobPosting(posting).matchScoreOutOfOneHundred, 0);
+    }
+
+    void aYearlyFigureNearTheWordHourStaysYearly()
+    {
+        // The minimum is $100,000. If these were read as hourly, they would
+        // be times 2080 and far over it. They are yearly pay, so they stay
+        // under it and earn no pay points.
+        JobSearchProfile profile;
+        profile.setMinimumAcceptableSalary(100000);
+        const ProspectScorer scorer(profile);
+
+        JobPosting posting = postingWith(QStringLiteral("x"));
+        posting.salaryText = QStringLiteral("$90,000 per year, 40 hours per week");
+        QCOMPARE(scorer.scoreJobPosting(posting).matchScoreOutOfOneHundred, 0);
+
+        posting.salaryText = QStringLiteral("$80,000 - $95,000 (hourly)");
         QCOMPARE(scorer.scoreJobPosting(posting).matchScoreOutOfOneHundred, 0);
     }
 

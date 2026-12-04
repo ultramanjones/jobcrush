@@ -178,9 +178,10 @@ bool JobApplicationRepository::removeJobApplication(qint64 jobApplicationId)
         "DELETE FROM jobApplication WHERE jobApplicationId = :jobApplicationId"));
     deleteQuery.bindValue(QStringLiteral(":jobApplicationId"), jobApplicationId);
     if (!deleteQuery.exec()) {
+        lastErrorDescription = deleteQuery.lastError().text();
         qWarning().noquote() << QStringLiteral(
             "JobApplicationRepository::removeJobApplication: delete failed for job "
-            "application %1 — %2").arg(jobApplicationId).arg(deleteQuery.lastError().text());
+            "application %1 — %2").arg(jobApplicationId).arg(lastErrorDescription);
         return false;
     }
     return true;

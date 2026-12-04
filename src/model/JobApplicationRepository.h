@@ -39,7 +39,9 @@ public:
     // and the Stats page.
     bool updateFitScorePercent(qint64 jobApplicationId, int fitScorePercent);
 
-    // Takes a campaign off the board. The posting it targeted is untouched.
+    // Deletes the campaign row only. Its packet is not touched here. To take
+    // a campaign off the board with its packet, use CampaignRemover in the
+    // Logic layer. The posting it targeted is untouched.
     bool removeJobApplication(qint64 jobApplicationId);
 
     // Why the last write failed, so the caller can show or log the real

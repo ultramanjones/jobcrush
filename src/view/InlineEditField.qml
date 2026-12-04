@@ -38,7 +38,9 @@ Item {
     // when the typed text was refused, so the box never shows a value that
     // did not save.
     function showStoredText() {
-        fieldInput.text = inlineEditField.fieldText
+        // Bind again, do not just copy the text. A plain copy would cut the
+        // link to fieldText, and later changes to it would never show.
+        fieldInput.text = Qt.binding(function() { return inlineEditField.fieldText })
     }
 
     implicitHeight: fieldLabel.height + fieldFrame.height + 4

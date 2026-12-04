@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QString>
+#include <QStringList>
 
 // AiProviderKind
 //
@@ -39,6 +40,19 @@ inline AiProviderKind aiProviderKindFromStorageText(const QString &storageText)
     if (storageText == QStringLiteral("gemini"))     return AiProviderKind::Gemini;
     if (storageText == QStringLiteral("ollama"))     return AiProviderKind::Ollama;
     return AiProviderKind::Anthropic;
+}
+
+// The storage name of every provider, in the order Settings shows their
+// tabs: anthropic, openrouter, openai, gemini, ollama.
+inline QStringList allAiProviderKindNames()
+{
+    return {
+        aiProviderKindToStorageText(AiProviderKind::Anthropic),
+        aiProviderKindToStorageText(AiProviderKind::OpenRouter),
+        aiProviderKindToStorageText(AiProviderKind::OpenAi),
+        aiProviderKindToStorageText(AiProviderKind::Gemini),
+        aiProviderKindToStorageText(AiProviderKind::Ollama),
+    };
 }
 
 // AiCredential

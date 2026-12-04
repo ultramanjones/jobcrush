@@ -12,7 +12,7 @@
 class ActiveJobsFolder;
 class AppPreferences;
 class JobPipelines;
-class StagedDocumentRepository;
+class ApplicationPacketKeeper;
 class StagingWorkbench;
 
 // StagingPacketViewModel
@@ -70,7 +70,7 @@ public:
     };
 
     StagingPacketViewModel(StagingWorkbench &workbench,
-                           StagedDocumentRepository &packetRepository,
+                           ApplicationPacketKeeper &packetKeeper,
                            JobPipelines &board,
                            AppPreferences &preferences,
                            ActiveJobsFolder &activeJobsFolder,
@@ -162,7 +162,7 @@ private:
     QString fileNameForCurrentPacket() const;
 
     StagingWorkbench &stagingWorkbench;
-    StagedDocumentRepository &stagedDocumentRepository;
+    ApplicationPacketKeeper &applicationPacketKeeper;
     JobPipelines &jobPipelines;
     AppPreferences &appPreferences;
     ActiveJobsFolder &activeJobs;

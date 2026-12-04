@@ -32,6 +32,8 @@
 #include "logic/prodocs/MoonlightDocumentCleanup.h"
 #include "logic/prodocs/ProDocsIntake.h"
 #include "logic/stats/JobSearchStatistics.h"
+#include "logic/pipelines/CampaignRemover.h"
+#include "logic/tasks/ApplicationPacketKeeper.h"
 #include "logic/tasks/StagingWorkbench.h"
 
 #include "viewmodel/ActiveJobsFolderViewModel.h"
@@ -169,6 +171,15 @@ int main(int argc, char *argv[])
                                       jobApplicationRepository, careerHistoryRepository,
                                       professionalDocumentRepository);
 
+    // The screens' door to saved packets. The Staging list and packet page
+    // read and edit packets through this, not through the repository.
+    ApplicationPacketKeeper applicationPacketKeeper(stagedDocumentRepository);
+
+    // Takes a campaign off the board together with its packet, in one
+    // transaction.
+    CampaignRemover campaignRemover(jobCrushDatabase, jobApplicationRepository,
+                                    stagedDocumentRepository, jobPipelines);
+
     // Crushing a job starts its packet. The checklist costs nothing and needs
     // no brain, so every crushed job has something in it from the first
     // moment — and the two cheap questions (what is this, am I in with a
@@ -221,21 +232,21 @@ int main(int argc, char *argv[])
                                                         postingStillListedChecker,
                                                         activeJobsFolder,
                                                         jobScout,
-                                                        appPreferences);
+                                                        appPreferences,
+                                                        campaignRemover);
     ActiveJobsFolderViewModel activeJobsFolderViewModel(activeJobsFolder);
     AiAppConnectionViewModel aiAppConnectionViewModel(aiAppConnection);
     JobSourceRosterViewModel jobSourceRosterViewModel(jobSourceRoster);
     FollowedEmployerListViewModel followedEmployerListViewModel(followedEmployerRoster);
     JobSearchProfileViewModel jobSearchProfileViewModel(jobSearchProfile);
     ProfessionalDocumentListViewModel professionalDocumentListViewModel(
-        professionalDocumentRepository, proDocsIntake, appPreferences,
+        proDocsIntake, appPreferences,
         moonlightDocumentCleanup, applicationDataFolderPath);
-    WorkExperienceListViewModel workExperienceListViewModel(
-        careerHistoryRepository, proDocsIntake);
-    EducationListViewModel educationListViewModel(careerHistoryRepository, proDocsIntake);
-    StagedJobListViewModel stagedJobListViewModel(jobPipelines, stagedDocumentRepository,
+    WorkExperienceListViewModel workExperienceListViewModel(proDocsIntake);
+    EducationListViewModel educationListViewModel(proDocsIntake);
+    StagedJobListViewModel stagedJobListViewModel(jobPipelines, applicationPacketKeeper,
                                                   stagingWorkbench);
-    StagingPacketViewModel stagingPacketViewModel(stagingWorkbench, stagedDocumentRepository,
+    StagingPacketViewModel stagingPacketViewModel(stagingWorkbench, applicationPacketKeeper,
                                                   jobPipelines, appPreferences,
                                                   activeJobsFolder,
                                                   applicationDataFolderPath);
