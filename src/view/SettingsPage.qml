@@ -240,7 +240,8 @@ Rectangle {
                             spacing: 18
 
                             Repeater {
-                                model: ["anthropic", "openrouter", "openai", "gemini", "ollama"]
+                                // The provider list comes from C++.
+                                model: settingsPage.credentialRosterViewModel.providerKindNames
 
                                 delegate: Row {
                                     id: providerEntry
@@ -639,14 +640,12 @@ Rectangle {
                             visible: !settingsPage.selectedProviderHasKey
                                      && settingsPage.credentialRosterViewModel
                                             .providerNeedsKey(settingsPage.newKeyProviderKindName)
-                            // "an anthropic key" but "a gemini key" — the
-                            // article follows the provider name's first letter.
-                            // The pattern /^[aeiou]/ is true when the name
-                            // starts with a lowercase vowel. Provider names
-                            // are always lowercase here.
+                            // "an anthropic key" but "a gemini key". C++
+                            // picks "a" or "an".
                             text: "Where to get "
-                                  + (/^[aeiou]/.test(settingsPage.newKeyProviderKindName) ? "an " : "a ")
-                                  + settingsPage.newKeyProviderKindName
+                                  + settingsPage.credentialRosterViewModel
+                                        .providerKindNameWithArticle(
+                                            settingsPage.newKeyProviderKindName)
                                   + " key.  <a href=\"open\">Open the official page</a>"
                             // StyledText, not RichText. Text.linkColor is
                             // ignored under RichText — Qt draws the link in

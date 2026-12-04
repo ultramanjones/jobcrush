@@ -6,6 +6,7 @@
 
 #include "../logic/aibrain/AiCredentialRoster.h"
 #include "../logic/aibrain/AiKeyShape.h"
+#include "../logic/PlainEnglish.h"
 
 namespace {
 
@@ -87,6 +88,17 @@ int AiCredentialRosterViewModel::rowCountForProperty() const
 int AiCredentialRosterViewModel::rosterRevision() const
 {
     return rosterChangeCounter;
+}
+
+QStringList AiCredentialRosterViewModel::providerKindNames() const
+{
+    return allAiProviderKindNames();
+}
+
+QString AiCredentialRosterViewModel::providerKindNameWithArticle(
+    const QString &providerKindName) const
+{
+    return indefiniteArticleFor(providerKindName) + QLatin1Char(' ') + providerKindName;
 }
 
 bool AiCredentialRosterViewModel::providerHasKey(const QString &providerKindName) const

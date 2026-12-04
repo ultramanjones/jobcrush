@@ -2,6 +2,7 @@
 
 #include <QAbstractListModel>
 #include <QString>
+#include <QStringList>
 
 class AiCredentialRoster;
 
@@ -23,6 +24,10 @@ class AiCredentialRosterViewModel : public QAbstractListModel {
     // below reference this property so they re-evaluate on any change.
     Q_PROPERTY(int rosterRevision READ rosterRevision NOTIFY rosterRevisionChanged)
 
+    // Every provider's storage name, in the order Settings shows their tabs.
+    // The list comes from the Logic layer.
+    Q_PROPERTY(QStringList providerKindNames READ providerKindNames CONSTANT)
+
 public:
     enum RosterRole {
         ProviderKindNameRole = Qt::UserRole + 1, // "anthropic" | "openai" | "ollama"
@@ -41,6 +46,12 @@ public:
     int rowCountForProperty() const;
 
     int rosterRevision() const;
+
+    QStringList providerKindNames() const;
+
+    // The provider's name with "a" or "an" in front: "an anthropic",
+    // "a gemini". The Logic layer picks the word.
+    Q_INVOKABLE QString providerKindNameWithArticle(const QString &providerKindName) const;
 
     // --- Per-provider slot view (the Settings chips) -------------------
     // The chips treat each provider as a key slot: green when filled.

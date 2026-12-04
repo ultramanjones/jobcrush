@@ -147,3 +147,10 @@ add_job_crush_test(tst_ExportFolder
     ${CMAKE_SOURCE_DIR}/src/logic/AppPreferences.h
     ${CMAKE_SOURCE_DIR}/src/logic/AppPreferences.cpp
 )
+
+# The AI provider list and the "a" or "an" rule Settings uses.
+add_job_crush_test(tst_ProviderNamesAndArticles
+    tst_ProviderNamesAndArticles.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/PlainEnglish.h
+    ${CMAKE_SOURCE_DIR}/src/logic/aibrain/AiCredential.h
+)
