@@ -133,3 +133,9 @@ add_job_crush_test(tst_TaleoBoardSource
     ${CMAKE_SOURCE_DIR}/src/logic/jobscout/JobScoutReply.h
     ${CMAKE_SOURCE_DIR}/src/logic/jobscout/TaleoBoardSource.cpp
 )
+
+# The file size text on the Professional Documents list.
+add_job_crush_test(tst_DocumentFileSizeText
+    tst_DocumentFileSizeText.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/prodocs/DocumentFileSizeText.h
+)

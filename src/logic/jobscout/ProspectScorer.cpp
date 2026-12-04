@@ -21,7 +21,8 @@ const QStringList meaninglessTitleWords = {
 // something: a "Developer" job is different from a "Nurse" job. But if a
 // posting's title matches a target title ONLY on these words, the match is
 // weak, and scoreTitleMatch divides its points by 4. "JavaScript Developer"
-// is not a good match for "Qt Developer".
+// is not a good match for "Qt Developer". The points are not divided when
+// the target title is made only of these words, such as "Software Engineer".
 const QStringList genericRoleWords = {
     QStringLiteral("developer"),   QStringLiteral("engineer"),
     QStringLiteral("programmer"),  QStringLiteral("manager"),
@@ -151,6 +152,16 @@ int ProspectScorer::scoreTitleMatch(const QString &loweredPositionTitle,
             // C++" share both words, so the posting still scores well.
             const QStringList targetWords = significantWordsOf(loweredTargetTitle);
             if (!targetWords.isEmpty()) {
+                // A distinctive word is one that is not a common role word.
+                // "Qt" in "Qt Developer" is distinctive. "Software Engineer"
+                // has none.
+                int distinctiveTargetWordCount = 0;
+                for (const QString &targetWord : targetWords) {
+                    if (!genericRoleWords.contains(targetWord)) {
+                        ++distinctiveTargetWordCount;
+                    }
+                }
+
                 int matchedWordCount = 0;
                 int matchedDistinctiveWordCount = 0;
                 for (const QString &targetWord : targetWords) {
@@ -170,9 +181,12 @@ int ProspectScorer::scoreTitleMatch(const QString &loweredPositionTitle,
                 thisTitleScore = (titleMatchMaximumPoints - partialTitleMatchShortfall)
                                  * matchedWordCount / targetWords.count();
 
-                // If every matched word is a common role word like
-                // "Developer", divide the points by 4.
-                if (matchedDistinctiveWordCount == 0) {
+                // If the target has a distinctive word, and the posting
+                // matched only common role words like "Developer", divide
+                // the points by 4. If the target has no distinctive word,
+                // as in "Software Engineer", there is nothing better to
+                // match, so the points are not divided.
+                if (distinctiveTargetWordCount > 0 && matchedDistinctiveWordCount == 0) {
                     thisTitleScore /= genericWordOnlyTitleDivisor;
                 }
             }
@@ -344,10 +358,19 @@ int ProspectScorer::scoreSalaryFit(const QString &salaryText,
         }
     }
 
-    // Some job sites write pay in thousands, such as "120k". The code above
-    // reads that as 120, so multiply it by 1000.
-    if (largestAdvertisedFigure > 0
+    // Some job sites give pay by the hour, such as "$45/hour" or "$40 - $45
+    // per hour". Turn that into a yearly figure, so it can be compared with
+    // the user's yearly minimum. A full-time year is 40 hours a week for 52
+    // weeks, which is 2080 hours.
+    static const QRegularExpression hourlyPayPattern(
+        QStringLiteral("\\b(hour|hours|hourly|hr|hrs)\\b"),
+        QRegularExpression::CaseInsensitiveOption);
+    if (hourlyPayPattern.match(salaryText).hasMatch()) {
+        largestAdvertisedFigure *= fullTimeHoursPerYear;
+    } else if (largestAdvertisedFigure > 0
             && largestAdvertisedFigure < smallestFigureReadAsWholeDollars) {
+        // Some job sites write pay in thousands, such as "120k". The code
+        // above reads that as 120, so multiply it by 1000.
         largestAdvertisedFigure *= 1000;
     }
 

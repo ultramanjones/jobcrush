@@ -16,6 +16,7 @@
 #include "../logic/AppPreferences.h"
 #include "../logic/exporting/ExportFolder.h"
 #include "../logic/exporting/ExportFormat.h"
+#include "../logic/prodocs/DocumentFileSizeText.h"
 #include "../logic/prodocs/DocumentKind.h"
 #include "../logic/prodocs/ProDocsIntake.h"
 
@@ -36,36 +37,6 @@ QString importedWhenTextFor(const QDateTime &importedTimestamp)
     }
     return QStringLiteral("Added %1").arg(QLocale().toString(importedDate,
                                                              QStringLiteral("MMMM d")));
-}
-
-const qint64 bytesPerKilobyte = 1024;
-const qint64 bytesPerMegabyte = 1024 * 1024;
-
-// Used to get the one digit after the point in "2.3 MB". A true tenth of a
-// megabyte is 104,857.6 bytes. This is 1024 * 105 = 107,520 bytes, a little
-// more than a true tenth, so the digit can read one lower than it should
-// near the top of each tenth. It never reaches 10.
-const qint64 bytesPerTenthOfMegabyte = 1024 * 105;
-
-// "812 bytes", "54 KB", "2.3 MB". Each step rounds down.
-// Under a kilobyte: the exact byte count.
-// Under a megabyte: whole kilobytes.
-// Otherwise: whole megabytes, a point, then the leftover bytes past the
-// whole megabytes divided into tenths, as one digit.
-QString fileSizeTextFor(qint64 fileSizeBytes)
-{
-    if (fileSizeBytes <= 0) {
-        return QString();
-    }
-    if (fileSizeBytes < bytesPerKilobyte) {
-        return QStringLiteral("%1 bytes").arg(fileSizeBytes);
-    }
-    if (fileSizeBytes < bytesPerMegabyte) {
-        return QStringLiteral("%1 KB").arg(fileSizeBytes / bytesPerKilobyte);
-    }
-    return QStringLiteral("%1.%2 MB")
-        .arg(fileSizeBytes / bytesPerMegabyte)
-        .arg((fileSizeBytes % bytesPerMegabyte) / bytesPerTenthOfMegabyte);
 }
 
 // The word count tells the user whether a document really loaded.

@@ -1,3 +1,5 @@
+#include <limits>
+
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -110,6 +112,21 @@ private slots:
                  QStringList({ QStringLiteral("Pittsburgh, PA") }));
         QVERIFY(loadingProfile.remoteRolesOnly());
         QCOMPARE(loadingProfile.minimumAcceptableSalary(), 120000);
+    }
+
+    void aTypedSalaryKeepsDollarsAndDropsCents()
+    {
+        QCOMPARE(JobSearchProfile::yearlySalaryFromTypedText(QStringLiteral("$120,000")),
+                 120000);
+        QCOMPARE(JobSearchProfile::yearlySalaryFromTypedText(QStringLiteral("$120,000.50")),
+                 120000);
+        QCOMPARE(JobSearchProfile::yearlySalaryFromTypedText(QStringLiteral("none")), 0);
+    }
+
+    void aTypedSalaryTooBigToStoreIsNotReadAsZero()
+    {
+        QCOMPARE(JobSearchProfile::yearlySalaryFromTypedText(QStringLiteral("99999999999")),
+                 std::numeric_limits<int>::max());
     }
 
     void theOldSingleLocationBoxIsCarriedOver()

@@ -111,7 +111,8 @@ private:
     // If a partial title match found only common role words like
     // "Developer", its title points are divided by this number. For example,
     // "JavaScript Developer" shares only "Developer" with "Qt Developer", so
-    // it keeps a quarter of its points.
+    // it keeps a quarter of its points. This is not done when the target
+    // title is made only of common role words, such as "Software Engineer".
     static constexpr int genericWordOnlyTitleDivisor = 4;
 
     // If the title score is below this, the row does not list the title as a
@@ -123,6 +124,11 @@ private:
     // example, "120k" is read as 120, which becomes 120,000. No yearly salary
     // is less than 1000 dollars.
     static constexpr int smallestFigureReadAsWholeDollars = 1000;
+
+    // If the salary text says the pay is by the hour, the scorer multiplies
+    // it by this number to get a yearly figure. It is 40 hours a week for 52
+    // weeks. So "$45/hour" is read as $93,600 a year.
+    static constexpr int fullTimeHoursPerYear = 2080;
 
     // Freshness points by age. A posting this many days old or newer gets
     // the points shown beside it. A posting older than postedWithinOneMonth

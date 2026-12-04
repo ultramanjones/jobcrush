@@ -233,11 +233,16 @@ void DiscoveryWorker::prepareRows(int requestNumber, const DiscoveryRowRequest &
     }
 
     if (searchAreaIsNarrowed) {
+        // The Outside your area tab shows a job once, even when two sites
+        // found it. So count each job once here too, by the same key the
+        // tab uses. Then the number in the label matches the rows.
+        QSet<QString> outsideJobIdentities;
         for (const JobPosting &discoveredJobPosting : allDiscoveredJobPostings) {
             if (!prospectScorer.jobPostingIsInsideSearchArea(discoveredJobPosting)) {
-                ++preparedRows.jobCountOutsideSearchArea;
+                outsideJobIdentities.insert(crossSourceIdentityOf(discoveredJobPosting));
             }
         }
+        preparedRows.jobCountOutsideSearchArea = outsideJobIdentities.count();
     }
 
     switch (rowRequest.rowKind) {

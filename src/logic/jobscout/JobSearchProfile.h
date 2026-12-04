@@ -72,6 +72,12 @@ public:
     int minimumAcceptableSalary() const;
     void setMinimumAcceptableSalary(int yearlySalary);
 
+    // Reads the yearly salary the user typed in the box, such as "$120,000"
+    // or "120000.50". It keeps the dollars and drops the cents. A number too
+    // big to store becomes the biggest number that can be stored. Text with
+    // no number gives 0, which means "not a factor".
+    static int yearlySalaryFromTypedText(const QString &typedSalaryText);
+
     // True once there is enough here to rank anything at all. The Top
     // Prospects tab says so plainly rather than showing a meaningless order.
     bool hasEnoughToRankBy() const;
