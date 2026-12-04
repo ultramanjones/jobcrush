@@ -299,3 +299,28 @@ add_job_crush_test(tst_AppPreferences
 add_job_crush_test(tst_DiscoveredJobRowText
     tst_DiscoveredJobRowText.cpp
 )
+
+# Failure messages must tell the user what to do now. These read the words.
+add_job_crush_test(tst_NextStepMessages
+    tst_NextStepMessages.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/tasks/TaskReplyReader.cpp
+)
+
+# The same check for document intake and text reading. Uses a database in a
+# temporary folder.
+add_job_crush_test(tst_ProDocsMessages
+    tst_ProDocsMessages.cpp
+    ${CMAKE_SOURCE_DIR}/src/model/JobCrushDatabase.cpp
+    ${CMAKE_SOURCE_DIR}/src/model/ProfessionalDocumentRepository.cpp
+    ${CMAKE_SOURCE_DIR}/src/model/CareerHistoryRepository.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/prodocs/ProDocsIntake.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/prodocs/DocumentTextExtractor.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/prodocs/WordDocumentReader.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/prodocs/ZipArchiveReader.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/prodocs/DeflateDecompressor.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/prodocs/DroppedFileClassifier.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/prodocs/ResumeInsightParser.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/prodocs/AcademicTranscriptReader.cpp
+)
+find_package(Qt6 REQUIRED COMPONENTS Sql Pdf)
+target_link_libraries(tst_ProDocsMessages PRIVATE Qt6::Sql Qt6::Pdf)

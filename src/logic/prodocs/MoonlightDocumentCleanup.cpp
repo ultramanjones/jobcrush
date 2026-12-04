@@ -9,6 +9,7 @@
 #include "../aibrain/AiBrainReply.h"
 #include "../exporting/DocumentConverter.h"
 #include "ProDocsIntake.h"
+#include "MoonlightNoticeText.h"
 
 #include <QDateTime>
 #include <QDebug>
@@ -111,14 +112,14 @@ bool MoonlightDocumentCleanup::readAnswer(const QString &replyText,
     const int firstBrace = replyText.indexOf(QLatin1Char('{'));
     const int lastBrace = replyText.lastIndexOf(QLatin1Char('}'));
     if (firstBrace < 0 || lastBrace <= firstBrace) {
-        whyNot = QStringLiteral("Moonlight's answer wasn't in the shape Job Crush asked for.");
+        whyNot = MoonlightNoticeText::answerWasWrongShape();
         return false;
     }
     QJsonParseError parseError;
     const QJsonObject answer = QJsonDocument::fromJson(
         replyText.mid(firstBrace, lastBrace - firstBrace + 1).toUtf8(), &parseError).object();
     if (parseError.error != QJsonParseError::NoError || answer.isEmpty()) {
-        whyNot = QStringLiteral("Moonlight's answer couldn't be read.");
+        whyNot = MoonlightNoticeText::answerCouldNotBeRead();
         return false;
     }
 
@@ -148,8 +149,7 @@ bool MoonlightDocumentCleanup::readAnswer(const QString &replyText,
     }
 
     if (workExperiences.isEmpty() && educationRecords.isEmpty()) {
-        whyNot = QStringLiteral("Moonlight found no jobs or schools in that document, so "
-                                "nothing was changed.");
+        whyNot = MoonlightNoticeText::foundNothing();
         return false;
     }
     return true;
@@ -174,8 +174,7 @@ void MoonlightDocumentCleanup::cleanUpDocument(qint64 professionalDocumentId,
         return;
     }
     if (documentText.trimmed().isEmpty()) {
-        emit cleanupStatusChanged(QStringLiteral(
-            "There are no words in %1 for Moonlight to read.").arg(documentName));
+        emit cleanupStatusChanged(MoonlightNoticeText::noWordsToRead(documentName));
         return;
     }
 
@@ -223,9 +222,7 @@ void MoonlightDocumentCleanup::cleanUpDocument(qint64 professionalDocumentId,
         const QString nextStep = brainReply->suggestedNextStep();
         brainReply->deleteLater();
         isRunning = false;
-        emit cleanupStatusChanged(nextStep.isEmpty()
-                                      ? whyItFailed
-                                      : whyItFailed + QLatin1Char(' ') + nextStep);
+        emit cleanupStatusChanged(MoonlightNoticeText::failureText(whyItFailed, nextStep));
     });
 }
 
@@ -246,8 +243,7 @@ void MoonlightDocumentCleanup::layOutDocument(const QString &documentName,
         return;
     }
     if (documentText.trimmed().isEmpty()) {
-        emit cleanupStatusChanged(QStringLiteral(
-            "There are no words in %1 for Moonlight to lay out.").arg(documentName));
+        emit cleanupStatusChanged(MoonlightNoticeText::noWordsToLayOut(documentName));
         return;
     }
 
@@ -293,8 +289,7 @@ void MoonlightDocumentCleanup::layOutDocument(const QString &documentName,
         markdownText.remove(QRegularExpression(QStringLiteral("^```[a-zA-Z]*\\s*")));
         markdownText.remove(QRegularExpression(QStringLiteral("\\s*```$")));
         if (markdownText.trimmed().isEmpty()) {
-            emit cleanupStatusChanged(QStringLiteral(
-                "Moonlight sent nothing back. Try again, or use the plain Word copy."));
+            emit cleanupStatusChanged(MoonlightNoticeText::sentNothingBack());
             return;
         }
 
@@ -305,10 +300,7 @@ void MoonlightDocumentCleanup::layOutDocument(const QString &documentName,
         // only a big gap counts.
         const int wordsBack = wordCountOf(markdownText);
         if (wordsBack < wordsSent * shareOfWordsThatMustComeBackTenths / 10) {
-            emit cleanupStatusChanged(QStringLiteral(
-                "Moonlight's answer was cut off: %1 words came back out of %2. No file was "
-                "made. Press the button to try again, or use the plain Word copy.")
-                    .arg(wordsBack).arg(wordsSent));
+            emit cleanupStatusChanged(MoonlightNoticeText::answerCutOff(wordsBack, wordsSent));
             return;
         }
 
@@ -344,8 +336,6 @@ void MoonlightDocumentCleanup::layOutDocument(const QString &documentName,
         const QString nextStep = brainReply->suggestedNextStep();
         brainReply->deleteLater();
         isRunning = false;
-        emit cleanupStatusChanged(nextStep.isEmpty()
-                                      ? whyItFailed
-                                      : whyItFailed + QLatin1Char(' ') + nextStep);
+        emit cleanupStatusChanged(MoonlightNoticeText::failureText(whyItFailed, nextStep));
     });
 }
