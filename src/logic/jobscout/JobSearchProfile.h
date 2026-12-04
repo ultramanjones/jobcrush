@@ -4,6 +4,8 @@
 #include <QString>
 #include <QStringList>
 
+struct CareerPreset;
+
 // ScoringProfile
 //
 // A copy of the parts of the search profile that scoring uses, as plain
@@ -71,6 +73,13 @@ public:
     // number the user did not give it.
     int minimumAcceptableSalary() const;
     void setMinimumAcceptableSalary(int yearlySalary);
+
+    // Adds the preset's job titles, and its strong and good skills, to the
+    // profile. Only terms the profile does not already have are added,
+    // compared without case. The user's own entries stay first and in their
+    // order. Nothing is removed. titlesAdded and skillsAdded say how many
+    // were added.
+    void addMissingTermsFrom(const CareerPreset &preset, int &titlesAdded, int &skillsAdded);
 
     // True once there is enough here to rank anything at all. The Top
     // Prospects tab says so plainly rather than showing a meaningless order.

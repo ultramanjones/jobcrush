@@ -127,27 +127,10 @@ QString JobSearchProfileViewModel::addTheCppQtPreset()
         return problemText;
     }
 
-    // Adds each preset term the list does not already have, compared without
-    // case. The user's own entries stay first and in their order. Counts how
-    // many were added, for the sentence at the end.
-    auto listWithMissingTermsAdded = [](QStringList existingTerms,
-                                        const QStringList &presetTerms, int &addedCount) {
-        for (const QString &presetTerm : presetTerms) {
-            if (!existingTerms.contains(presetTerm, Qt::CaseInsensitive)) {
-                existingTerms.append(presetTerm);
-                ++addedCount;
-            }
-        }
-        return existingTerms;
-    };
-
+    // The Logic layer adds the missing terms and counts them.
     int titlesAdded = 0;
     int skillsAdded = 0;
-    profile.setTargetJobTitles(listWithMissingTermsAdded(profile.targetJobTitles(),
-                                                         preset.jobTitles, titlesAdded));
-    profile.setSkillKeywords(listWithMissingTermsAdded(profile.skillKeywords(),
-                                                       preset.strongSkills + preset.goodSkills,
-                                                       skillsAdded));
+    profile.addMissingTermsFrom(preset, titlesAdded, skillsAdded);
     emit searchProfileChanged();
 
     if (titlesAdded == 0 && skillsAdded == 0) {
