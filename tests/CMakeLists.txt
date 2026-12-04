@@ -348,3 +348,12 @@ add_job_crush_test(tst_CampaignRemover
     ${CMAKE_SOURCE_DIR}/src/model/StagedDocumentRepository.cpp
 )
 target_link_libraries(tst_CampaignRemover PRIVATE Qt6::Sql)
+
+# The Moonlight chat. It uses the real brain code with a fake Ollama on this
+# computer, so no live AI and no internet. It uses every app source except
+# main.cpp.
+add_job_crush_test(tst_BrainChatSession
+    tst_BrainChatSession.cpp
+    ${allAppSources}
+)
+target_link_libraries(tst_BrainChatSession PRIVATE Qt6::Gui Qt6::Sql Qt6::Pdf)
