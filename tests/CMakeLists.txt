@@ -296,9 +296,17 @@ add_job_crush_test(tst_AppPreferences
 )
 
 # The words a Discoveries row shows about where a job came from.
+# It builds the real view model, so it uses every app source except main.cpp.
+get_target_property(allAppSources jobcrush SOURCES)
+list(FILTER allAppSources INCLUDE REGEX "^src/.*\\.(cpp|h)$")
+list(FILTER allAppSources EXCLUDE REGEX "^src/main\\.cpp$")
+list(TRANSFORM allAppSources PREPEND "${CMAKE_SOURCE_DIR}/")
 add_job_crush_test(tst_DiscoveredJobRowText
     tst_DiscoveredJobRowText.cpp
+    ${allAppSources}
 )
+find_package(Qt6 REQUIRED COMPONENTS Gui Sql Pdf)
+target_link_libraries(tst_DiscoveredJobRowText PRIVATE Qt6::Gui Qt6::Sql Qt6::Pdf)
 
 # Failure messages must tell the user what to do now. These read the words.
 add_job_crush_test(tst_NextStepMessages
