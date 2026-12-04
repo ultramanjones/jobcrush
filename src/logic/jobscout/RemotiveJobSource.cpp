@@ -1,4 +1,5 @@
 #include "RemotiveJobSource.h"
+#include "JobSiteFailureText.h"
 
 #include <QDebug>
 #include <QJsonArray>
@@ -110,10 +111,9 @@ JobScoutReply *RemotiveJobSource::searchForJobs(const JobSearchProfile &searchPr
         if (networkReply->error() != QNetworkReply::NoError) {
             scoutReply->markFailed(
                 httpStatusCode > 0
-                    ? QStringLiteral("%1 refused the request (HTTP %2)")
-                          .arg(QStringLiteral("Remotive")).arg(httpStatusCode)
-                    : QStringLiteral("couldn't reach %1 — %2")
-                          .arg(QStringLiteral("Remotive"), networkReply->errorString()));
+                    ? JobSiteFailureText::refusedRequest(QStringLiteral("Remotive"), httpStatusCode)
+                    : JobSiteFailureText::couldNotReach(QStringLiteral("Remotive"),
+                                                        networkReply->errorString()));
             return;
         }
 
@@ -125,7 +125,7 @@ JobScoutReply *RemotiveJobSource::searchForJobs(const JobSearchProfile &searchPr
             // JSON was expected. Say so plainly instead of showing a parser
             // complaint nobody outside this file can act on.
             scoutReply->markFailed(
-                QStringLiteral("Remotive answered with a web page instead of job data")
+                JobSiteFailureText::answeredWithWebPage(QStringLiteral("Remotive"))
                 + responseDiagnosticTail(httpStatusCode, responseBody));
             return;
         }
@@ -137,7 +137,7 @@ JobScoutReply *RemotiveJobSource::searchForJobs(const JobSearchProfile &searchPr
         // and the only way to tell WHY is to describe what did arrive.
         if (jobsArray.isEmpty()) {
             scoutReply->markFailed(
-                QStringLiteral("Remotive sent valid data with no jobs in it")
+                JobSiteFailureText::sentNoJobs(QStringLiteral("Remotive"))
                 + responseDiagnosticTail(httpStatusCode, responseBody));
             return;
         }
