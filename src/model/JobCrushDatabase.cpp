@@ -112,6 +112,33 @@ QSqlDatabase &JobCrushDatabase::connection()
     return databaseConnection;
 }
 
+bool JobCrushDatabase::startTransaction()
+{
+    if (!databaseConnection.transaction()) {
+        lastErrorDescription = databaseConnection.lastError().text();
+        return false;
+    }
+    return true;
+}
+
+bool JobCrushDatabase::commitTransaction()
+{
+    if (!databaseConnection.commit()) {
+        lastErrorDescription = databaseConnection.lastError().text();
+        return false;
+    }
+    return true;
+}
+
+bool JobCrushDatabase::rollBackTransaction()
+{
+    if (!databaseConnection.rollback()) {
+        lastErrorDescription = databaseConnection.lastError().text();
+        return false;
+    }
+    return true;
+}
+
 QString JobCrushDatabase::lastErrorText() const
 {
     return lastErrorDescription;
@@ -201,8 +228,8 @@ bool JobCrushDatabase::createSchemaIfMissing()
 
         // One piece of one application packet (see StagedDocument.h).
         // There is no foreign key here, so deleting a campaign does not
-        // delete its packet by itself.
-        // JobApplicationRepository::removeJobApplication deletes both.
+        // delete its packet by itself. CampaignRemover, in the Logic layer,
+        // deletes both.
         QStringLiteral(
             "CREATE TABLE IF NOT EXISTS stagedDocument ("
             "  stagedDocumentId    INTEGER PRIMARY KEY AUTOINCREMENT,"

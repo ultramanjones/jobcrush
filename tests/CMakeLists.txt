@@ -324,3 +324,19 @@ add_job_crush_test(tst_ProDocsMessages
 )
 find_package(Qt6 REQUIRED COMPONENTS Sql Pdf)
 target_link_libraries(tst_ProDocsMessages PRIVATE Qt6::Sql Qt6::Pdf)
+
+# Taking a campaign off the board together with its packet. Uses its own
+# database in a temporary folder.
+add_job_crush_test(tst_CampaignRemover
+    tst_CampaignRemover.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/pipelines/CampaignRemover.h
+    ${CMAKE_SOURCE_DIR}/src/logic/pipelines/JobPipelines.h
+    ${CMAKE_SOURCE_DIR}/src/logic/pipelines/JobPipelines.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/pipelines/TypedDateReader.cpp
+    ${CMAKE_SOURCE_DIR}/src/model/JobCrushDatabase.cpp
+    ${CMAKE_SOURCE_DIR}/src/model/JobPostingRepository.cpp
+    ${CMAKE_SOURCE_DIR}/src/model/JobApplicationRepository.cpp
+    ${CMAKE_SOURCE_DIR}/src/model/PostingSourceRepository.cpp
+    ${CMAKE_SOURCE_DIR}/src/model/StagedDocumentRepository.cpp
+)
+target_link_libraries(tst_CampaignRemover PRIVATE Qt6::Sql)
