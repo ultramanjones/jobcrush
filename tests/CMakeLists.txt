@@ -139,3 +139,37 @@ add_job_crush_test(tst_DocumentFileSizeText
     tst_DocumentFileSizeText.cpp
     ${CMAKE_SOURCE_DIR}/src/logic/prodocs/DocumentFileSizeText.h
 )
+
+# Reading jobs, schooling and skills out of resume text.
+add_job_crush_test(tst_ResumeInsightParser
+    tst_ResumeInsightParser.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/prodocs/ResumeInsightParser.cpp
+)
+
+# Guessing what kind of document a dropped file is.
+add_job_crush_test(tst_DroppedFileClassifier
+    tst_DroppedFileClassifier.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/prodocs/DroppedFileClassifier.cpp
+)
+
+# Reading the school and the first and last term out of a transcript.
+add_job_crush_test(tst_AcademicTranscriptReader
+    tst_AcademicTranscriptReader.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/prodocs/AcademicTranscriptReader.cpp
+)
+
+# Turning job links into one stable form, so two links to one job match.
+add_job_crush_test(tst_UrlCanonicalizer
+    tst_UrlCanonicalizer.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/jobscout/UrlCanonicalizer.h
+)
+
+# The companies the user is watching. No network; settings go to a temporary
+# file.
+add_job_crush_test(tst_FollowedEmployerRoster
+    tst_FollowedEmployerRoster.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/jobscout/FollowedEmployerRoster.h
+    ${CMAKE_SOURCE_DIR}/src/logic/jobscout/FollowedEmployerRoster.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/jobscout/CompanyList.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/jobscout/CareerPreset.cpp
+)

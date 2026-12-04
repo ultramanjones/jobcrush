@@ -99,10 +99,12 @@ private:
         }
 
         static const QStringList trackingNames = {
-            // ATS referral tags
-            QStringLiteral("gh_src"), QStringLiteral("gh_jid"),
+            // ATS referral tags. gh_jid and ashby_jid are NOT here. They
+            // are job ids: a company career page can name its Greenhouse or
+            // Ashby job with only that tag. Dropping them would make two
+            // different jobs look like one.
+            QStringLiteral("gh_src"),
             QStringLiteral("lever-source"), QStringLiteral("lever-origin"),
-            QStringLiteral("ashby_jid"),
             // aggregator and social referral tags
             QStringLiteral("ref"), QStringLiteral("referrer"), QStringLiteral("refid"),
             QStringLiteral("source"), QStringLiteral("src"), QStringLiteral("origin"),
