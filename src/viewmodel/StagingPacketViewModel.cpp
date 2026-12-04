@@ -411,11 +411,9 @@ QString StagingPacketViewModel::folderExportsGoTo() const
     // The job's own folder in Active Jobs when it has one, so the resume and
     // cover letter sit with the job's JobQuest.txt. Otherwise the export
     // folder from Settings.
-    const QString jobFolderPath = activeJobs.jobFolderPathForCard(selectedJobApplicationId);
-    if (!jobFolderPath.isEmpty()) {
-        return jobFolderPath;
-    }
-    return ExportFolder::folderJobCrushWritesTo(appPreferences, applicationDataFolderPath);
+    return ExportFolder::folderForPacket(
+        activeJobs.jobFolderPathForCard(selectedJobApplicationId),
+        appPreferences, applicationDataFolderPath);
 }
 
 QVariantList StagingPacketViewModel::applyRoutes() const
@@ -491,24 +489,7 @@ QString StagingPacketViewModel::exportFolderPath() const
 
 QString StagingPacketViewModel::fileNameForCurrentPacket() const
 {
-    QString fileName = QStringLiteral("%1 - %2")
-                           .arg(selectedCompanyName(), selectedPositionTitle())
-                           .trimmed();
-    if (fileName == QStringLiteral("-")) {
-        fileName = QStringLiteral("Application packet");
-    }
-
-    // Windows refuses these characters in a file name. The pattern is one
-    // character class holding < > : " / and a backslash, then | ? *, then
-    // every control character from code 0 to code 31. The backslash is
-    // written four times over because both C++ and the pattern need it
-    // escaped.
-    static const QRegularExpression charactersAFilesystemRefuses(
-        QStringLiteral("[<>:\"/\\\\|?*\\x00-\\x1F]"));
-    fileName.remove(charactersAFilesystemRefuses);
-    fileName = fileName.simplified();
-
-    return fileName.isEmpty() ? QStringLiteral("Application packet") : fileName;
+    return ExportFolder::packetFileNameFor(selectedCompanyName(), selectedPositionTitle());
 }
 
 void StagingPacketViewModel::exportPacketNow()

@@ -139,3 +139,11 @@ add_job_crush_test(tst_AiKeyShape
     tst_AiKeyShape.cpp
     ${CMAKE_SOURCE_DIR}/src/logic/aibrain/AiKeyShape.h
 )
+
+# Where an exported packet goes, and its file name.
+add_job_crush_test(tst_ExportFolder
+    tst_ExportFolder.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/exporting/ExportFolder.h
+    ${CMAKE_SOURCE_DIR}/src/logic/AppPreferences.h
+    ${CMAKE_SOURCE_DIR}/src/logic/AppPreferences.cpp
+)
