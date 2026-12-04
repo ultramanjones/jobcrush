@@ -139,3 +139,8 @@ add_job_crush_test(tst_AppPreferences
     tst_AppPreferences.cpp
     ${CMAKE_SOURCE_DIR}/src/logic/AppPreferences.cpp
 )
+
+# The words a Discoveries row shows about where a job came from.
+add_job_crush_test(tst_DiscoveredJobRowText
+    tst_DiscoveredJobRowText.cpp
+)
