@@ -151,3 +151,9 @@ add_job_crush_test(tst_AcademicTranscriptReader
     tst_AcademicTranscriptReader.cpp
     ${CMAKE_SOURCE_DIR}/src/logic/prodocs/AcademicTranscriptReader.cpp
 )
+
+# Turning job links into one stable form, so two links to one job match.
+add_job_crush_test(tst_UrlCanonicalizer
+    tst_UrlCanonicalizer.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/jobscout/UrlCanonicalizer.h
+)
