@@ -141,3 +141,13 @@ add_job_crush_test(tst_WordDocumentReader
     ${CMAKE_SOURCE_DIR}/src/logic/prodocs/ZipArchiveReader.cpp
     ${CMAKE_SOURCE_DIR}/src/logic/prodocs/DeflateDecompressor.cpp
 )
+
+# Writing markdown out as a PDF or a Word file. Needs QtGui for the PDF.
+add_job_crush_test(tst_FormattedDocumentWriter
+    tst_FormattedDocumentWriter.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/exporting/FormattedDocumentWriter.cpp
+)
+find_package(Qt6 REQUIRED COMPONENTS Gui)
+target_link_libraries(tst_FormattedDocumentWriter PRIVATE Qt6::Gui)
+set_tests_properties(tst_FormattedDocumentWriter PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
