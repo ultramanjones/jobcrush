@@ -102,16 +102,11 @@ QString JobSearchProfileViewModel::minimumSalaryText() const
 
 void JobSearchProfileViewModel::setMinimumSalaryText(const QString &salaryText)
 {
-    // Keep whatever they typed usable: strip the punctuation people naturally
-    // reach for ("$120,000") rather than rejecting the entry and making them
-    // feel like they got it wrong.
-    QString digitsOnlyText;
-    for (const QChar &character : salaryText) {
-        if (character.isDigit()) {
-            digitsOnlyText.append(character);
-        }
-    }
-    profile.setMinimumAcceptableSalary(digitsOnlyText.toInt());
+    // Keep whatever they typed usable. "$120,000" is read as 120000, so the
+    // user is never told they typed it wrong. The Logic layer does the
+    // reading.
+    profile.setMinimumAcceptableSalary(
+        JobSearchProfile::yearlySalaryFromTypedText(salaryText));
 }
 
 bool JobSearchProfileViewModel::hasEnoughToRankBy() const
