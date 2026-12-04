@@ -173,17 +173,46 @@ bool JobApplicationRepository::updateFitScorePercent(qint64 jobApplicationId,
 
 bool JobApplicationRepository::removeJobApplication(qint64 jobApplicationId)
 {
-    QSqlQuery deleteQuery(jobCrushDatabase.connection());
-    deleteQuery.prepare(QStringLiteral(
-        "DELETE FROM jobApplication WHERE jobApplicationId = :jobApplicationId"));
-    deleteQuery.bindValue(QStringLiteral(":jobApplicationId"), jobApplicationId);
-    if (!deleteQuery.exec()) {
+    // A campaign and its packet are removed together, in one transaction.
+    // The stagedDocument table has no foreign key to the campaign, so
+    // deleting only the campaign used to leave its packet rows behind. If
+    // either delete fails, both are undone and nothing is removed.
+    QSqlDatabase &connection = jobCrushDatabase.connection();
+    if (!connection.transaction()) {
+        lastErrorDescription = connection.lastError().text();
         qWarning().noquote() << QStringLiteral(
-            "JobApplicationRepository::removeJobApplication: delete failed for job "
-            "application %1 — %2").arg(jobApplicationId).arg(deleteQuery.lastError().text());
+            "JobApplicationRepository::removeJobApplication: could not start a "
+            "transaction for job application %1 — %2")
+                .arg(jobApplicationId).arg(lastErrorDescription);
         return false;
     }
-    return true;
+
+    QSqlQuery deletePacketQuery(connection);
+    deletePacketQuery.prepare(QStringLiteral(
+        "DELETE FROM stagedDocument WHERE jobApplicationId = :jobApplicationId"));
+    deletePacketQuery.bindValue(QStringLiteral(":jobApplicationId"), jobApplicationId);
+
+    QSqlQuery deleteCampaignQuery(connection);
+    deleteCampaignQuery.prepare(QStringLiteral(
+        "DELETE FROM jobApplication WHERE jobApplicationId = :jobApplicationId"));
+    deleteCampaignQuery.bindValue(QStringLiteral(":jobApplicationId"), jobApplicationId);
+
+    if (!deletePacketQuery.exec()) {
+        lastErrorDescription = deletePacketQuery.lastError().text();
+    } else if (!deleteCampaignQuery.exec()) {
+        lastErrorDescription = deleteCampaignQuery.lastError().text();
+    } else if (!connection.commit()) {
+        lastErrorDescription = connection.lastError().text();
+    } else {
+        return true;
+    }
+
+    qWarning().noquote() << QStringLiteral(
+        "JobApplicationRepository::removeJobApplication: delete failed for job "
+        "application %1 — %2. Nothing was removed.")
+            .arg(jobApplicationId).arg(lastErrorDescription);
+    connection.rollback();
+    return false;
 }
 
 QString JobApplicationRepository::lastErrorText() const

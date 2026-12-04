@@ -45,7 +45,9 @@ public:
     bool replaceGeneratedDocument(StagedDocument &stagedDocument,
                                   bool &wasRefusedBecauseUserEdited);
 
-    // Deletes a whole packet, for when its campaign is deleted.
+    // Deletes a whole packet. Deleting a campaign does not call this.
+    // JobApplicationRepository::removeJobApplication deletes the packet
+    // itself, in the same transaction as the campaign.
     bool removePacketForApplication(qint64 jobApplicationId);
 
     // Why the last write or query failed.

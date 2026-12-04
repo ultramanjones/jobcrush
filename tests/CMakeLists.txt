@@ -173,3 +173,62 @@ add_job_crush_test(tst_FollowedEmployerRoster
     ${CMAKE_SOURCE_DIR}/src/logic/jobscout/CompanyList.cpp
     ${CMAKE_SOURCE_DIR}/src/logic/jobscout/CareerPreset.cpp
 )
+
+# Pulling the text out of a Word file's XML.
+add_job_crush_test(tst_WordDocumentReader
+    tst_WordDocumentReader.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/prodocs/WordDocumentReader.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/prodocs/ZipArchiveReader.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/prodocs/DeflateDecompressor.cpp
+)
+
+# Writing markdown out as a PDF or a Word file. Needs QtGui for the PDF.
+add_job_crush_test(tst_FormattedDocumentWriter
+    tst_FormattedDocumentWriter.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/exporting/FormattedDocumentWriter.cpp
+)
+find_package(Qt6 REQUIRED COMPONENTS Gui)
+target_link_libraries(tst_FormattedDocumentWriter PRIVATE Qt6::Gui)
+set_tests_properties(tst_FormattedDocumentWriter PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+# The text sent to the AI for one task. No network and no AI.
+add_job_crush_test(tst_TaskInstructionWriter
+    tst_TaskInstructionWriter.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/tasks/TaskInstructionWriter.cpp
+)
+
+# Saving and removing the user's campaigns. Uses its own database in a
+# temporary folder.
+add_job_crush_test(tst_JobApplicationRepository
+    tst_JobApplicationRepository.cpp
+    ${CMAKE_SOURCE_DIR}/src/model/JobCrushDatabase.cpp
+    ${CMAKE_SOURCE_DIR}/src/model/JobPostingRepository.cpp
+    ${CMAKE_SOURCE_DIR}/src/model/JobApplicationRepository.cpp
+    ${CMAKE_SOURCE_DIR}/src/model/StagedDocumentRepository.cpp
+)
+target_link_libraries(tst_JobApplicationRepository PRIVATE Qt6::Sql)
+
+# The schooling and work lists on the ProDocs page. Uses its own database in a
+# temporary folder.
+add_job_crush_test(tst_CareerHistoryLists
+    tst_CareerHistoryLists.cpp
+    ${CMAKE_SOURCE_DIR}/src/viewmodel/EducationListViewModel.h
+    ${CMAKE_SOURCE_DIR}/src/viewmodel/EducationListViewModel.cpp
+    ${CMAKE_SOURCE_DIR}/src/viewmodel/WorkExperienceListViewModel.h
+    ${CMAKE_SOURCE_DIR}/src/viewmodel/WorkExperienceListViewModel.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/prodocs/ProDocsIntake.h
+    ${CMAKE_SOURCE_DIR}/src/logic/prodocs/ProDocsIntake.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/prodocs/DocumentTextExtractor.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/prodocs/DroppedFileClassifier.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/prodocs/AcademicTranscriptReader.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/prodocs/ResumeInsightParser.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/prodocs/WordDocumentReader.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/prodocs/ZipArchiveReader.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/prodocs/DeflateDecompressor.cpp
+    ${CMAKE_SOURCE_DIR}/src/model/JobCrushDatabase.cpp
+    ${CMAKE_SOURCE_DIR}/src/model/CareerHistoryRepository.cpp
+    ${CMAKE_SOURCE_DIR}/src/model/ProfessionalDocumentRepository.cpp
+)
+find_package(Qt6 REQUIRED COMPONENTS Pdf)
+target_link_libraries(tst_CareerHistoryLists PRIVATE Qt6::Sql Qt6::Pdf)

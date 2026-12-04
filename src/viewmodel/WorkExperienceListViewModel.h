@@ -68,10 +68,12 @@ signals:
 
 private:
     void reload();
-    bool saveRow(int rowIndex);
+    // Saves editedRow as row rowIndex. The row on screen changes only if
+    // the save works.
+    bool saveRow(int rowIndex, const WorkExperience &editedRow);
 
     // saveRow, plus the record that a person wrote this. See the .cpp.
-    bool saveRowTheUserTypedInto(int rowIndex);
+    bool saveRowTheUserTypedInto(int rowIndex, WorkExperience editedRow);
 
     CareerHistoryRepository &repository;
     QList<WorkExperience> loadedWorkExperiences;
