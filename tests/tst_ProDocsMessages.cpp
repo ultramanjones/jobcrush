@@ -96,6 +96,54 @@ private slots:
         QVERIFY2(namesAnAction(spoken), qPrintable(spoken));
     }
 
+    void intake_emptyDropDoesNotTalkAboutFoldersAndNamesPictures()
+    {
+        ProDocsIntake intake(*documents, *career, folder.path());
+        const QString spoken = intake.acceptDroppedFiles({});
+        QVERIFY2(spoken.contains(QStringLiteral("Nothing came through")), qPrintable(spoken));
+        QVERIFY2(!spoken.contains(QStringLiteral("folder"), Qt::CaseInsensitive),
+                 qPrintable(spoken));
+        QVERIFY2(spoken.contains(QStringLiteral("picture"), Qt::CaseInsensitive),
+                 qPrintable(spoken));
+    }
+
+    void intake_aDroppedFolderGetsItsOwnMessage()
+    {
+        QTemporaryDir storage;
+        QTemporaryDir droppedFolder;
+        ProDocsIntake intake(*documents, *career, storage.path());
+        const QString spoken = intake.acceptDroppedFiles({ droppedFolder.path() });
+        QVERIFY2(spoken.contains(QStringLiteral("folder")), qPrintable(spoken));
+        QVERIFY2(!spoken.contains(QStringLiteral("extension")), qPrintable(spoken));
+        QVERIFY2(namesAnAction(spoken), qPrintable(spoken));
+    }
+
+    void intake_aResumePointsAtTheExperienceTab()
+    {
+        QTemporaryDir storage;
+        const QString dropped = folder.filePath(QStringLiteral("resume-for-tab-test.txt"));
+        writeFile(dropped,
+                  "EXPERIENCE\nAcme Robotics | Software Engineer   2016 - 2019\n");
+        ProDocsIntake intake(*documents, *career, storage.path());
+        const QString spoken = intake.acceptDroppedFiles({ dropped });
+        QVERIFY2(spoken.contains(QStringLiteral("Experience & Education")), qPrintable(spoken));
+        QVERIFY2(!spoken.contains(QStringLiteral("below")), qPrintable(spoken));
+    }
+
+    void intake_aPhotoDoesNotClaimJobsWereRead()
+    {
+        // Nothing is read from a photo, so the message must not ask the user
+        // to check jobs and schooling.
+        QTemporaryDir storage;
+        const QString dropped = folder.filePath(QStringLiteral("headshot.png"));
+        writeFile(dropped, "not really a picture");
+        ProDocsIntake intake(*documents, *career, storage.path());
+        const QString spoken = intake.acceptDroppedFiles({ dropped });
+        QVERIFY2(spoken.contains(QStringLiteral("filed under ProDocs")), qPrintable(spoken));
+        QVERIFY2(!spoken.contains(QStringLiteral("jobs and schooling")), qPrintable(spoken));
+        QVERIFY2(!spoken.contains(QStringLiteral("below")), qPrintable(spoken));
+    }
+
 private:
     QTemporaryDir folder;
     std::unique_ptr<JobCrushDatabase> database;

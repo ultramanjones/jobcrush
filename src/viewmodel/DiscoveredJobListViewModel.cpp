@@ -413,8 +413,8 @@ void DiscoveredJobListViewModel::openJobPostingInBrowser(int rowIndex) const
 QString DiscoveredJobListViewModel::crushJobPostingAt(int rowIndex)
 {
     if (rowIndex < 0 || rowIndex >= displayedJobPostings.count()) {
-        return QStringLiteral("That job isn't on this list any more. Run a sweep and "
-                              "try again.");
+        return QStringLiteral("That job isn't on this list any more. Press Scout now, "
+                              "then find the job and press CRUSH again.");
     }
 
     // JobPipelines fills in crushOutcomeText whether the crush worked or not.

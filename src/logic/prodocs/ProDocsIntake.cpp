@@ -86,6 +86,7 @@ QString ProDocsIntake::copyIntoDocumentStorage(const QString &sourceFilePath) co
 QString ProDocsIntake::acceptDroppedFiles(const QStringList &droppedFilePaths)
 {
     int acceptedCount = 0;
+    int totalEntriesRead = 0;
     QStringList refusalReasons;
     QStringList extractionNotes;
 
@@ -94,6 +95,16 @@ QString ProDocsIntake::acceptDroppedFiles(const QStringList &droppedFilePaths)
             qWarning().noquote() << QStringLiteral(
                 "ProDocsIntake::acceptDroppedFiles: skipped \"%1\" — the file does not exist")
                     .arg(droppedFilePath);
+            continue;
+        }
+
+        // A folder gets its own message. Without this it is told it has no
+        // extension, which is true but not the reason.
+        if (QFileInfo(droppedFilePath).isDir()) {
+            refusalReasons.append(
+                QStringLiteral("%1 is a folder. Open it and drag the files inside onto "
+                               "the window.")
+                    .arg(QFileInfo(droppedFilePath).fileName()));
             continue;
         }
 
@@ -148,6 +159,7 @@ QString ProDocsIntake::acceptDroppedFiles(const QStringList &droppedFilePaths)
                     .arg(repository.lastErrorText());
         }
         if (entriesRead > 0) {
+            totalEntriesRead += entriesRead;
             emit careerHistoryChanged();
         }
 
@@ -163,21 +175,26 @@ QString ProDocsIntake::acceptDroppedFiles(const QStringList &droppedFilePaths)
 
     // One sentence about what actually happened. Both halves matter: a drop
     // that half worked must not read as a clean success.
+    // The readings are on the Experience & Education tab, not on this one.
+    // The user is pointed there only when something was read. A photo or a
+    // certificate usually gives nothing to read.
     QStringList spokenParts;
     if (acceptedCount > 0) {
-        spokenParts.append(acceptedCount == 1
-            ? QStringLiteral("Got it — filed under ProDocs. Check the jobs and schooling "
-                             "Job Crush read from it, below.")
-            : QStringLiteral("Got them — %1 files filed under ProDocs. Check the jobs "
-                             "and schooling Job Crush read from them, below.")
-                  .arg(acceptedCount));
+        QString filedText = acceptedCount == 1
+            ? QStringLiteral("Got it — filed under ProDocs.")
+            : QStringLiteral("Got them — %1 files filed under ProDocs.").arg(acceptedCount);
+        if (totalEntriesRead > 0) {
+            filedText += QStringLiteral(" Check the jobs and schooling Job Crush read on the "
+                                        "Experience & Education tab.");
+        }
+        spokenParts.append(filedText);
     }
     spokenParts += extractionNotes;
     spokenParts += refusalReasons;
 
     if (spokenParts.isEmpty()) {
-        return QStringLiteral("Nothing came through. Drag a PDF, Word or text file from your "
-                              "computer onto the window. A folder will not work.");
+        return QStringLiteral("Nothing came through. Drag a PDF, Word or text file, or a "
+                              "picture, from your computer onto the window.");
     }
     return spokenParts.join(QStringLiteral("  "));
 }

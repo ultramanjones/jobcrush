@@ -35,15 +35,15 @@ inline QString foundNothing()
 {
     return QStringLiteral("Moonlight found no jobs or schools in that document, so "
                           "nothing was changed. Check that the document has jobs or "
-                          "schooling in it, or add them by hand on the Experience and "
-                          "Education tab.");
+                          "schooling in it, or add them by hand on the "
+                          "Experience & Education tab.");
 }
 
 inline QString noWordsToRead(const QString &documentName)
 {
     return QStringLiteral("There are no words in %1 for Moonlight to read. It may be a "
                           "scan. Drop in the original digital copy, or add the "
-                          "entries by hand on the Experience and Education tab.")
+                          "entries by hand on the Experience & Education tab.")
         .arg(documentName);
 }
 

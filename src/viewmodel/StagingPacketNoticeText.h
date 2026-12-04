@@ -20,8 +20,8 @@ inline QString couldNotRemovePieceNextStep()
 
 inline QString couldNotAddPieceNextStep()
 {
-    return QStringLiteral("Add the note again. If it fails again, close Job Crush and "
-                          "open it again.");
+    return QStringLiteral("Close Job Crush and open it again. Nothing in your packet "
+                          "was lost.");
 }
 
 } // namespace StagingPacketNoticeText
