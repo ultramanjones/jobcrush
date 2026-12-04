@@ -112,8 +112,9 @@ private:
     // If a partial title match found only common role words like
     // "Developer", its title points are divided by this number. For example,
     // "JavaScript Developer" shares only "Developer" with "Qt Developer", so
-    // it keeps a quarter of its points. This is not done when the target
-    // title is made only of common role words, such as "Software Engineer".
+    // it keeps a quarter of its points. This is not done when the posting
+    // matched every word of the target title, as "Engineer, Software" does
+    // for "Software Engineer".
     static constexpr int genericWordOnlyTitleDivisor = 4;
 
     // If the title score is below this, the row does not list the title as a

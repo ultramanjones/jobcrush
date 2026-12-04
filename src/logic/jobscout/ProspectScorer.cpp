@@ -22,7 +22,8 @@ const QStringList meaninglessTitleWords = {
 // posting's title matches a target title ONLY on these words, the match is
 // weak, and scoreTitleMatch divides its points by 4. "JavaScript Developer"
 // is not a good match for "Qt Developer". The points are not divided when
-// the target title is made only of these words, such as "Software Engineer".
+// the posting matched every word of the target, as "Engineer, Software" does
+// for "Software Engineer".
 const QStringList genericRoleWords = {
     QStringLiteral("developer"),   QStringLiteral("engineer"),
     QStringLiteral("programmer"),  QStringLiteral("manager"),
@@ -152,16 +153,6 @@ int ProspectScorer::scoreTitleMatch(const QString &loweredPositionTitle,
             // C++" share both words, so the posting still scores well.
             const QStringList targetWords = significantWordsOf(loweredTargetTitle);
             if (!targetWords.isEmpty()) {
-                // A distinctive word is one that is not a common role word.
-                // "Qt" in "Qt Developer" is distinctive. "Software Engineer"
-                // has none.
-                int distinctiveTargetWordCount = 0;
-                for (const QString &targetWord : targetWords) {
-                    if (!genericRoleWords.contains(targetWord)) {
-                        ++distinctiveTargetWordCount;
-                    }
-                }
-
                 int matchedWordCount = 0;
                 int matchedDistinctiveWordCount = 0;
                 for (const QString &targetWord : targetWords) {
@@ -181,12 +172,13 @@ int ProspectScorer::scoreTitleMatch(const QString &loweredPositionTitle,
                 thisTitleScore = (titleMatchMaximumPoints - partialTitleMatchShortfall)
                                  * matchedWordCount / targetWords.count();
 
-                // If the target has a distinctive word, and the posting
-                // matched only common role words like "Developer", divide
-                // the points by 4. If the target has no distinctive word,
-                // as in "Software Engineer", there is nothing better to
-                // match, so the points are not divided.
-                if (distinctiveTargetWordCount > 0 && matchedDistinctiveWordCount == 0) {
+                // If every matched word is a common role word like
+                // "Developer", divide the points by 4. The one exception: the
+                // posting matched EVERY target word. Then "Engineer,
+                // Software" keeps its points for "Software Engineer", but
+                // "Sales Engineer" matched only "Engineer" and is cut.
+                const bool everyTargetWordMatched = matchedWordCount == targetWords.count();
+                if (matchedDistinctiveWordCount == 0 && !everyTargetWordMatched) {
                     thisTitleScore /= genericWordOnlyTitleDivisor;
                 }
             }

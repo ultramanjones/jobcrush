@@ -87,6 +87,15 @@ private slots:
             scorer.scoreJobPosting(postingWith(QStringLiteral("Engineer, Software")))
                 .matchScoreOutOfOneHundred;
         QCOMPARE(reorderedScore, 35);
+
+        // Only one of the two words matches, and it is a common role word.
+        // That is a weak match, so the points are cut to a quarter: 17 / 4.
+        for (const QString &weakTitle : { QStringLiteral("Sales Engineer"),
+                                          QStringLiteral("Mechanical Engineer"),
+                                          QStringLiteral("Software Sales Manager") }) {
+            QCOMPARE(scorer.scoreJobPosting(postingWith(weakTitle)).matchScoreOutOfOneHundred,
+                     4);
+        }
     }
 
     void javaDoesNotMatchJavaScript()
