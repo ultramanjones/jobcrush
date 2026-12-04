@@ -168,3 +168,27 @@ add_job_crush_test(tst_JobApplicationRepository
     ${CMAKE_SOURCE_DIR}/src/model/StagedDocumentRepository.cpp
 )
 target_link_libraries(tst_JobApplicationRepository PRIVATE Qt6::Sql)
+
+# The schooling and work lists on the ProDocs page. Uses its own database in a
+# temporary folder.
+add_job_crush_test(tst_CareerHistoryLists
+    tst_CareerHistoryLists.cpp
+    ${CMAKE_SOURCE_DIR}/src/viewmodel/EducationListViewModel.h
+    ${CMAKE_SOURCE_DIR}/src/viewmodel/EducationListViewModel.cpp
+    ${CMAKE_SOURCE_DIR}/src/viewmodel/WorkExperienceListViewModel.h
+    ${CMAKE_SOURCE_DIR}/src/viewmodel/WorkExperienceListViewModel.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/prodocs/ProDocsIntake.h
+    ${CMAKE_SOURCE_DIR}/src/logic/prodocs/ProDocsIntake.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/prodocs/DocumentTextExtractor.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/prodocs/DroppedFileClassifier.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/prodocs/AcademicTranscriptReader.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/prodocs/ResumeInsightParser.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/prodocs/WordDocumentReader.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/prodocs/ZipArchiveReader.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/prodocs/DeflateDecompressor.cpp
+    ${CMAKE_SOURCE_DIR}/src/model/JobCrushDatabase.cpp
+    ${CMAKE_SOURCE_DIR}/src/model/CareerHistoryRepository.cpp
+    ${CMAKE_SOURCE_DIR}/src/model/ProfessionalDocumentRepository.cpp
+)
+find_package(Qt6 REQUIRED COMPONENTS Pdf)
+target_link_libraries(tst_CareerHistoryLists PRIVATE Qt6::Sql Qt6::Pdf)

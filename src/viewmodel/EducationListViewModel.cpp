@@ -77,19 +77,26 @@ int EducationListViewModel::unconfirmedCount() const
     return unconfirmedRowCount;
 }
 
-bool EducationListViewModel::saveRow(int rowIndex)
+bool EducationListViewModel::saveRow(int rowIndex, const EducationRecord &editedRow)
 {
     if (rowIndex < 0 || rowIndex >= loadedEducationRecords.count()) {
         return false;
     }
-    if (!repository.updateEducationRecord(loadedEducationRecords.at(rowIndex))) {
+    const QModelIndex changedIndex = index(rowIndex, 0);
+
+    // The list on screen changes only after the save works. If the save
+    // fails, the row keeps the values that are really saved, and the screen
+    // is told to show them again. Otherwise a failed edit stays on screen and
+    // looks saved when it is not.
+    if (!repository.updateEducationRecord(editedRow)) {
         qWarning().noquote() << QStringLiteral(
             "EducationListViewModel::saveRow: could not save education record %1 — %2")
-                .arg(loadedEducationRecords.at(rowIndex).educationRecordId)
+                .arg(editedRow.educationRecordId)
                 .arg(repository.lastErrorText());
+        emit dataChanged(changedIndex, changedIndex);
         return false;
     }
-    const QModelIndex changedIndex = index(rowIndex, 0);
+    loadedEducationRecords[rowIndex] = editedRow;
     emit dataChanged(changedIndex, changedIndex);
     emit educationRecordsChanged();
     return true;
@@ -101,13 +108,10 @@ bool EducationListViewModel::saveRow(int rowIndex)
 // document, it is allowed to throw away and redo its own output — and it must
 // not touch a word somebody wrote. This is where a row stops being a reading
 // and becomes the user's.
-bool EducationListViewModel::saveRowTheUserTypedInto(int rowIndex)
+bool EducationListViewModel::saveRowTheUserTypedInto(int rowIndex, EducationRecord editedRow)
 {
-    if (rowIndex < 0 || rowIndex >= loadedEducationRecords.count()) {
-        return false;
-    }
-    loadedEducationRecords[rowIndex].wasEditedByUser = true;
-    return saveRow(rowIndex);
+    editedRow.wasEditedByUser = true;
+    return saveRow(rowIndex, editedRow);
 }
 
 void EducationListViewModel::setSchoolNameAt(int rowIndex, const QString &schoolName)
@@ -116,8 +120,9 @@ void EducationListViewModel::setSchoolNameAt(int rowIndex, const QString &school
             || loadedEducationRecords.at(rowIndex).schoolName == schoolName) {
         return;
     }
-    loadedEducationRecords[rowIndex].schoolName = schoolName;
-    saveRowTheUserTypedInto(rowIndex);
+    EducationRecord editedRow = loadedEducationRecords.at(rowIndex);
+    editedRow.schoolName = schoolName;
+    saveRowTheUserTypedInto(rowIndex, editedRow);
 }
 
 void EducationListViewModel::setCredentialTextAt(int rowIndex, const QString &credentialText)
@@ -126,8 +131,9 @@ void EducationListViewModel::setCredentialTextAt(int rowIndex, const QString &cr
             || loadedEducationRecords.at(rowIndex).credentialText == credentialText) {
         return;
     }
-    loadedEducationRecords[rowIndex].credentialText = credentialText;
-    saveRowTheUserTypedInto(rowIndex);
+    EducationRecord editedRow = loadedEducationRecords.at(rowIndex);
+    editedRow.credentialText = credentialText;
+    saveRowTheUserTypedInto(rowIndex, editedRow);
 }
 
 void EducationListViewModel::setFieldOfStudyTextAt(int rowIndex, const QString &fieldOfStudyText)
@@ -136,8 +142,9 @@ void EducationListViewModel::setFieldOfStudyTextAt(int rowIndex, const QString &
             || loadedEducationRecords.at(rowIndex).fieldOfStudyText == fieldOfStudyText) {
         return;
     }
-    loadedEducationRecords[rowIndex].fieldOfStudyText = fieldOfStudyText;
-    saveRowTheUserTypedInto(rowIndex);
+    EducationRecord editedRow = loadedEducationRecords.at(rowIndex);
+    editedRow.fieldOfStudyText = fieldOfStudyText;
+    saveRowTheUserTypedInto(rowIndex, editedRow);
 }
 
 void EducationListViewModel::setStartDateTextAt(int rowIndex, const QString &startDateText)
@@ -146,8 +153,9 @@ void EducationListViewModel::setStartDateTextAt(int rowIndex, const QString &sta
             || loadedEducationRecords.at(rowIndex).startDateText == startDateText) {
         return;
     }
-    loadedEducationRecords[rowIndex].startDateText = startDateText;
-    saveRowTheUserTypedInto(rowIndex);
+    EducationRecord editedRow = loadedEducationRecords.at(rowIndex);
+    editedRow.startDateText = startDateText;
+    saveRowTheUserTypedInto(rowIndex, editedRow);
 }
 
 void EducationListViewModel::setEndDateTextAt(int rowIndex, const QString &endDateText)
@@ -156,8 +164,9 @@ void EducationListViewModel::setEndDateTextAt(int rowIndex, const QString &endDa
             || loadedEducationRecords.at(rowIndex).endDateText == endDateText) {
         return;
     }
-    loadedEducationRecords[rowIndex].endDateText = endDateText;
-    saveRowTheUserTypedInto(rowIndex);
+    EducationRecord editedRow = loadedEducationRecords.at(rowIndex);
+    editedRow.endDateText = endDateText;
+    saveRowTheUserTypedInto(rowIndex, editedRow);
 }
 
 void EducationListViewModel::setConfirmedAt(int rowIndex, bool isConfirmed)
@@ -165,8 +174,9 @@ void EducationListViewModel::setConfirmedAt(int rowIndex, bool isConfirmed)
     if (rowIndex < 0 || rowIndex >= loadedEducationRecords.count()) {
         return;
     }
-    loadedEducationRecords[rowIndex].isConfirmedByUser = isConfirmed;
-    saveRow(rowIndex);
+    EducationRecord editedRow = loadedEducationRecords.at(rowIndex);
+    editedRow.isConfirmedByUser = isConfirmed;
+    saveRow(rowIndex, editedRow);
 }
 
 void EducationListViewModel::addEmptyEducationRecord()

@@ -77,19 +77,26 @@ int WorkExperienceListViewModel::unconfirmedCount() const
     return unconfirmedRowCount;
 }
 
-bool WorkExperienceListViewModel::saveRow(int rowIndex)
+bool WorkExperienceListViewModel::saveRow(int rowIndex, const WorkExperience &editedRow)
 {
     if (rowIndex < 0 || rowIndex >= loadedWorkExperiences.count()) {
         return false;
     }
-    if (!repository.updateWorkExperience(loadedWorkExperiences.at(rowIndex))) {
+    const QModelIndex changedIndex = index(rowIndex, 0);
+
+    // The list on screen changes only after the save works. If the save
+    // fails, the row keeps the values that are really saved, and the screen
+    // is told to show them again. Otherwise a failed edit stays on screen and
+    // looks saved when it is not.
+    if (!repository.updateWorkExperience(editedRow)) {
         qWarning().noquote() << QStringLiteral(
             "WorkExperienceListViewModel::saveRow: could not save work experience %1 — %2")
-                .arg(loadedWorkExperiences.at(rowIndex).workExperienceId)
+                .arg(editedRow.workExperienceId)
                 .arg(repository.lastErrorText());
+        emit dataChanged(changedIndex, changedIndex);
         return false;
     }
-    const QModelIndex changedIndex = index(rowIndex, 0);
+    loadedWorkExperiences[rowIndex] = editedRow;
     emit dataChanged(changedIndex, changedIndex);
     emit workExperiencesChanged();
     return true;
@@ -101,13 +108,10 @@ bool WorkExperienceListViewModel::saveRow(int rowIndex)
 // document, it is allowed to throw away and redo its own output — and it must
 // not touch a word somebody wrote. This is where a row stops being a reading
 // and becomes the user's.
-bool WorkExperienceListViewModel::saveRowTheUserTypedInto(int rowIndex)
+bool WorkExperienceListViewModel::saveRowTheUserTypedInto(int rowIndex, WorkExperience editedRow)
 {
-    if (rowIndex < 0 || rowIndex >= loadedWorkExperiences.count()) {
-        return false;
-    }
-    loadedWorkExperiences[rowIndex].wasEditedByUser = true;
-    return saveRow(rowIndex);
+    editedRow.wasEditedByUser = true;
+    return saveRow(rowIndex, editedRow);
 }
 
 void WorkExperienceListViewModel::setEmployerNameAt(int rowIndex, const QString &employerName)
@@ -116,8 +120,9 @@ void WorkExperienceListViewModel::setEmployerNameAt(int rowIndex, const QString 
             || loadedWorkExperiences.at(rowIndex).employerName == employerName) {
         return;
     }
-    loadedWorkExperiences[rowIndex].employerName = employerName;
-    saveRowTheUserTypedInto(rowIndex);
+    WorkExperience editedRow = loadedWorkExperiences.at(rowIndex);
+    editedRow.employerName = employerName;
+    saveRowTheUserTypedInto(rowIndex, editedRow);
 }
 
 void WorkExperienceListViewModel::setRoleTitleAt(int rowIndex, const QString &roleTitle)
@@ -126,8 +131,9 @@ void WorkExperienceListViewModel::setRoleTitleAt(int rowIndex, const QString &ro
             || loadedWorkExperiences.at(rowIndex).roleTitle == roleTitle) {
         return;
     }
-    loadedWorkExperiences[rowIndex].roleTitle = roleTitle;
-    saveRowTheUserTypedInto(rowIndex);
+    WorkExperience editedRow = loadedWorkExperiences.at(rowIndex);
+    editedRow.roleTitle = roleTitle;
+    saveRowTheUserTypedInto(rowIndex, editedRow);
 }
 
 void WorkExperienceListViewModel::setStartDateTextAt(int rowIndex, const QString &startDateText)
@@ -136,8 +142,9 @@ void WorkExperienceListViewModel::setStartDateTextAt(int rowIndex, const QString
             || loadedWorkExperiences.at(rowIndex).startDateText == startDateText) {
         return;
     }
-    loadedWorkExperiences[rowIndex].startDateText = startDateText;
-    saveRowTheUserTypedInto(rowIndex);
+    WorkExperience editedRow = loadedWorkExperiences.at(rowIndex);
+    editedRow.startDateText = startDateText;
+    saveRowTheUserTypedInto(rowIndex, editedRow);
 }
 
 void WorkExperienceListViewModel::setEndDateTextAt(int rowIndex, const QString &endDateText)
@@ -146,8 +153,9 @@ void WorkExperienceListViewModel::setEndDateTextAt(int rowIndex, const QString &
             || loadedWorkExperiences.at(rowIndex).endDateText == endDateText) {
         return;
     }
-    loadedWorkExperiences[rowIndex].endDateText = endDateText;
-    saveRowTheUserTypedInto(rowIndex);
+    WorkExperience editedRow = loadedWorkExperiences.at(rowIndex);
+    editedRow.endDateText = endDateText;
+    saveRowTheUserTypedInto(rowIndex, editedRow);
 }
 
 void WorkExperienceListViewModel::setSummaryTextAt(int rowIndex, const QString &summaryText)
@@ -156,8 +164,9 @@ void WorkExperienceListViewModel::setSummaryTextAt(int rowIndex, const QString &
             || loadedWorkExperiences.at(rowIndex).summaryText == summaryText) {
         return;
     }
-    loadedWorkExperiences[rowIndex].summaryText = summaryText;
-    saveRowTheUserTypedInto(rowIndex);
+    WorkExperience editedRow = loadedWorkExperiences.at(rowIndex);
+    editedRow.summaryText = summaryText;
+    saveRowTheUserTypedInto(rowIndex, editedRow);
 }
 
 void WorkExperienceListViewModel::setConfirmedAt(int rowIndex, bool isConfirmed)
@@ -165,8 +174,9 @@ void WorkExperienceListViewModel::setConfirmedAt(int rowIndex, bool isConfirmed)
     if (rowIndex < 0 || rowIndex >= loadedWorkExperiences.count()) {
         return;
     }
-    loadedWorkExperiences[rowIndex].isConfirmedByUser = isConfirmed;
-    saveRow(rowIndex);
+    WorkExperience editedRow = loadedWorkExperiences.at(rowIndex);
+    editedRow.isConfirmedByUser = isConfirmed;
+    saveRow(rowIndex, editedRow);
 }
 
 void WorkExperienceListViewModel::addEmptyWorkExperience()
