@@ -197,6 +197,28 @@ private slots:
         QCOMPARE(scorer.scoreJobPosting(posting).matchScoreOutOfOneHundred, 0);
     }
 
+    void hourlyPayIsReadAsAYearOfFullTimeHours()
+    {
+        JobSearchProfile profile;
+        profile.setMinimumAcceptableSalary(90000);
+        const ProspectScorer scorer(profile);
+
+        JobPosting posting = postingWith(QStringLiteral("x"));
+        // $45 an hour for 2080 hours is $93,600 a year. That meets $90,000.
+        posting.salaryText = QStringLiteral("$45/hour");
+        QCOMPARE(scorer.scoreJobPosting(posting).matchScoreOutOfOneHundred, 5);
+
+        posting.salaryText = QStringLiteral("$40 - $45 per hour");
+        QCOMPARE(scorer.scoreJobPosting(posting).matchScoreOutOfOneHundred, 5);
+
+        posting.salaryText = QStringLiteral("$45/hr");
+        QCOMPARE(scorer.scoreJobPosting(posting).matchScoreOutOfOneHundred, 5);
+
+        // $40 an hour is $83,200 a year. That does not meet $90,000.
+        posting.salaryText = QStringLiteral("$40 hourly");
+        QCOMPARE(scorer.scoreJobPosting(posting).matchScoreOutOfOneHundred, 0);
+    }
+
     void aFreshPostingScoresHigherThanAStaleOne()
     {
         JobSearchProfile profile;
