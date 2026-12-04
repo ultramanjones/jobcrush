@@ -5,6 +5,7 @@
 #include <QStringList>
 
 #include "../../model/EducationRecord.h"
+#include "../../model/ProfessionalDocument.h"
 #include "../../model/WorkExperience.h"
 
 #include "DocumentTextExtractor.h"
@@ -47,6 +48,32 @@ public:
     // Everything ProDocs has read, joined. The search profile tops itself up
     // from this, which is how documents make job matching sharper.
     QString allDocumentTextJoined() const;
+
+    // --- What the ProDocs page shows and edits ----------------------------
+    //
+    // The document list and the work and schooling lists read and change the
+    // saved records through these, not through the repositories. So no
+    // viewmodel learns how they are stored. Today each one hands the work
+    // straight to the repository. A false answer means the database refused,
+    // and the matching lastErrorText says why.
+
+    QList<ProfessionalDocument> loadAllProfessionalDocuments();
+    bool setDocumentKind(qint64 professionalDocumentId, const QString &documentKind);
+    // Forgets the record only. The stored copy of the file is not touched.
+    bool removeProfessionalDocumentRecord(qint64 professionalDocumentId);
+    QString lastDocumentErrorText() const;
+
+    QList<WorkExperience> loadAllWorkExperiences();
+    bool addWorkExperience(WorkExperience &workExperience);
+    bool saveWorkExperience(const WorkExperience &workExperience);
+    bool removeWorkExperience(qint64 workExperienceId);
+
+    QList<EducationRecord> loadAllEducationRecords();
+    bool addEducationRecord(EducationRecord &educationRecord);
+    bool saveEducationRecord(const EducationRecord &educationRecord);
+    bool removeEducationRecord(qint64 educationRecordId);
+
+    QString lastCareerHistoryErrorText() const;
 
     // --- When the reader itself gets better -------------------------------
     //

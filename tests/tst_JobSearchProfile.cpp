@@ -5,6 +5,7 @@
 #include <QTest>
 
 #include "IsolatedTestSettings.h"
+#include "logic/jobscout/CareerPreset.h"
 #include "logic/jobscout/JobSearchProfile.h"
 
 // Tests for JobSearchProfile: what the user is looking for, and how it is
@@ -127,6 +128,40 @@ private slots:
     {
         QCOMPARE(JobSearchProfile::yearlySalaryFromTypedText(QStringLiteral("99999999999")),
                  std::numeric_limits<int>::max());
+    }
+
+    void aPresetAddsOnlyMissingTermsAndKeepsTheUsersOrder()
+    {
+        // These results pin what JobSearchProfileViewModel::addTheCppQtPreset
+        // did before the merge moved into JobSearchProfile.
+        JobSearchProfile profile;
+        profile.setTargetJobTitles({ QStringLiteral("Embedded Engineer"),
+                                     QStringLiteral("qt developer") });
+        profile.setSkillKeywords({ QStringLiteral("C++") });
+
+        CareerPreset preset;
+        preset.jobTitles = { QStringLiteral("Qt Developer"), QStringLiteral("C++ Engineer") };
+        preset.strongSkills = { QStringLiteral("c++"), QStringLiteral("Qt") };
+        preset.goodSkills = { QStringLiteral("QML") };
+
+        int titlesAdded = -1;
+        int skillsAdded = -1;
+        profile.addMissingTermsFrom(preset, titlesAdded, skillsAdded);
+
+        QCOMPARE(titlesAdded, 1);
+        QCOMPARE(skillsAdded, 2);
+        QCOMPARE(profile.targetJobTitles(),
+                 QStringList({ QStringLiteral("Embedded Engineer"),
+                               QStringLiteral("qt developer"),
+                               QStringLiteral("C++ Engineer") }));
+        QCOMPARE(profile.skillKeywords(),
+                 QStringList({ QStringLiteral("C++"), QStringLiteral("Qt"),
+                               QStringLiteral("QML") }));
+
+        // A second time adds nothing.
+        profile.addMissingTermsFrom(preset, titlesAdded, skillsAdded);
+        QCOMPARE(titlesAdded, 0);
+        QCOMPARE(skillsAdded, 0);
     }
 
     void theOldSingleLocationBoxIsCarriedOver()

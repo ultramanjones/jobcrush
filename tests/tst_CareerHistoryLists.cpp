@@ -68,7 +68,7 @@ private slots:
         schooling.schoolName = QStringLiteral("Lakeside State University");
         QVERIFY(careerRepository->insertEducationRecord(schooling));
 
-        EducationListViewModel educationList(*careerRepository, *intake);
+        EducationListViewModel educationList(*intake);
         QCOMPARE(educationList.rowCount(), 1);
 
         makeEveryUpdateFail(QStringLiteral("educationRecord"));
@@ -86,7 +86,7 @@ private slots:
         job.employerName = QStringLiteral("Acme Robotics");
         QVERIFY(careerRepository->insertWorkExperience(job));
 
-        WorkExperienceListViewModel workList(*careerRepository, *intake);
+        WorkExperienceListViewModel workList(*intake);
         QCOMPARE(workList.rowCount(), 1);
 
         makeEveryUpdateFail(QStringLiteral("workExperience"));
@@ -103,7 +103,7 @@ private slots:
         schooling.schoolName = QStringLiteral("Lakeside State University");
         QVERIFY(careerRepository->insertEducationRecord(schooling));
 
-        EducationListViewModel educationList(*careerRepository, *intake);
+        EducationListViewModel educationList(*intake);
         educationList.setSchoolNameAt(0, QStringLiteral("Lakeside State College"));
 
         QCOMPARE(educationList.data(educationList.index(0),

@@ -2,13 +2,12 @@
 
 #include <QDebug>
 
-#include "../model/CareerHistoryRepository.h"
 #include "../logic/prodocs/ProDocsIntake.h"
 
 WorkExperienceListViewModel::WorkExperienceListViewModel(
-    CareerHistoryRepository &careerRepository, ProDocsIntake &intake, QObject *parent)
+    ProDocsIntake &intake, QObject *parent)
     : QAbstractListModel(parent)
-    , repository(careerRepository)
+    , proDocsIntake(intake)
 {
     connect(&intake, &ProDocsIntake::careerHistoryChanged, this, [this]() { reload(); });
     reload();
@@ -17,7 +16,7 @@ WorkExperienceListViewModel::WorkExperienceListViewModel(
 void WorkExperienceListViewModel::reload()
 {
     beginResetModel();
-    loadedWorkExperiences = repository.loadAllWorkExperiences();
+    loadedWorkExperiences = proDocsIntake.loadAllWorkExperiences();
     endResetModel();
     emit workExperiencesChanged();
 }
@@ -88,11 +87,11 @@ bool WorkExperienceListViewModel::saveRow(int rowIndex, const WorkExperience &ed
     // fails, the row keeps the values that are really saved, and the screen
     // is told to show them again. Otherwise a failed edit stays on screen and
     // looks saved when it is not.
-    if (!repository.updateWorkExperience(editedRow)) {
+    if (!proDocsIntake.saveWorkExperience(editedRow)) {
         qWarning().noquote() << QStringLiteral(
             "WorkExperienceListViewModel::saveRow: could not save work experience %1 — %2")
                 .arg(editedRow.workExperienceId)
-                .arg(repository.lastErrorText());
+                .arg(proDocsIntake.lastCareerHistoryErrorText());
         emit dataChanged(changedIndex, changedIndex);
         return false;
     }
@@ -186,11 +185,11 @@ void WorkExperienceListViewModel::addEmptyWorkExperience()
     // survives every re-read of their documents.
     workExperience.isConfirmedByUser = true;
     workExperience.wasEditedByUser = true;
-    if (!repository.insertWorkExperience(workExperience)) {
+    if (!proDocsIntake.addWorkExperience(workExperience)) {
         qWarning().noquote() << QStringLiteral(
             "WorkExperienceListViewModel::addEmptyWorkExperience: could not add an empty "
             "work experience — %1")
-                .arg(repository.lastErrorText());
+                .arg(proDocsIntake.lastCareerHistoryErrorText());
         return;
     }
     reload();
@@ -202,11 +201,11 @@ void WorkExperienceListViewModel::removeWorkExperienceAt(int rowIndex)
         return;
     }
     const qint64 workExperienceIdToRemove = loadedWorkExperiences.at(rowIndex).workExperienceId;
-    if (!repository.removeWorkExperience(workExperienceIdToRemove)) {
+    if (!proDocsIntake.removeWorkExperience(workExperienceIdToRemove)) {
         qWarning().noquote() << QStringLiteral(
             "WorkExperienceListViewModel::removeWorkExperienceAt: could not remove work "
             "experience %1 — %2")
-                .arg(workExperienceIdToRemove).arg(repository.lastErrorText());
+                .arg(workExperienceIdToRemove).arg(proDocsIntake.lastCareerHistoryErrorText());
         return;
     }
     reload();

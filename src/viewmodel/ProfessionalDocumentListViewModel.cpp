@@ -12,7 +12,6 @@
 #include <QRegularExpression>
 #include <QUrl>
 
-#include "../model/ProfessionalDocumentRepository.h"
 #include "../logic/AppPreferences.h"
 #include "../logic/exporting/ExportFolder.h"
 #include "../logic/exporting/ExportFormat.h"
@@ -58,14 +57,12 @@ QString wordCountTextFor(const QString &extractedText)
 } // namespace
 
 ProfessionalDocumentListViewModel::ProfessionalDocumentListViewModel(
-    ProfessionalDocumentRepository &documentRepository,
     ProDocsIntake &intake,
     AppPreferences &preferences,
     MoonlightDocumentCleanup &documentCleanup,
     const QString &dataFolderPath,
     QObject *parent)
     : QAbstractListModel(parent)
-    , repository(documentRepository)
     , proDocsIntake(intake)
     , appPreferences(preferences)
     , moonlightCleanup(documentCleanup)
@@ -87,7 +84,7 @@ ProfessionalDocumentListViewModel::ProfessionalDocumentListViewModel(
 void ProfessionalDocumentListViewModel::reloadDocuments()
 {
     beginResetModel();
-    loadedDocuments = repository.loadAllProfessionalDocuments();
+    loadedDocuments = proDocsIntake.loadAllProfessionalDocuments();
     endResetModel();
     emit documentsChanged();
 }
@@ -166,9 +163,10 @@ void ProfessionalDocumentListViewModel::acceptDroppedFiles(const QStringList &dr
     reportOutcome(proDocsIntake.acceptDroppedFiles(localFilePaths));
 }
 
-QStringList ProfessionalDocumentListViewModel::selectableDocumentKinds() const
+QString ProfessionalDocumentListViewModel::nextDocumentKindAfter(
+    const QString &documentKind) const
 {
-    return DocumentKind::allDocumentKinds();
+    return DocumentKind::nextDocumentKindAfter(documentKind);
 }
 
 QString ProfessionalDocumentListViewModel::documentKindLabel(const QString &documentKind) const
@@ -183,11 +181,11 @@ void ProfessionalDocumentListViewModel::setDocumentKindAt(int rowIndex,
         return;
     }
     const qint64 professionalDocumentId = loadedDocuments.at(rowIndex).professionalDocumentId;
-    if (!repository.updateDocumentKind(professionalDocumentId, documentKind)) {
+    if (!proDocsIntake.setDocumentKind(professionalDocumentId, documentKind)) {
         qWarning().noquote() << QStringLiteral(
             "ProfessionalDocumentListViewModel::setDocumentKindAt: could not set kind "
             "\"%1\" on document %2 — %3")
-                .arg(documentKind).arg(professionalDocumentId).arg(repository.lastErrorText());
+                .arg(documentKind).arg(professionalDocumentId).arg(proDocsIntake.lastDocumentErrorText());
         return;
     }
     reloadDocuments();
@@ -210,12 +208,12 @@ void ProfessionalDocumentListViewModel::removeDocumentAt(int rowIndex)
                 .arg(professionalDocument.storedFilePath)
                 .arg(professionalDocument.professionalDocumentId);
     }
-    if (!repository.removeProfessionalDocument(professionalDocument.professionalDocumentId)) {
+    if (!proDocsIntake.removeProfessionalDocumentRecord(professionalDocument.professionalDocumentId)) {
         qWarning().noquote() << QStringLiteral(
             "ProfessionalDocumentListViewModel::removeDocumentAt: could not remove "
             "document %1 — %2")
                 .arg(professionalDocument.professionalDocumentId)
-                .arg(repository.lastErrorText());
+                .arg(proDocsIntake.lastDocumentErrorText());
         return;
     }
     reloadDocuments();

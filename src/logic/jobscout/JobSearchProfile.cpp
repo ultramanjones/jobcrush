@@ -2,6 +2,8 @@
 
 #include <limits>
 
+#include "CareerPreset.h"
+
 #include <QSet>
 #include <QSettings>
 
@@ -202,6 +204,31 @@ int JobSearchProfile::yearlySalaryFromTypedText(const QString &typedSalaryText)
         return std::numeric_limits<int>::max();
     }
     return static_cast<int>(typedDollars);
+}
+
+void JobSearchProfile::addMissingTermsFrom(const CareerPreset &preset,
+                                           int &titlesAdded, int &skillsAdded)
+{
+    // Adds each preset term the list does not already have, compared without
+    // case. Counts how many were added.
+    auto listWithMissingTermsAdded = [](QStringList existingTerms,
+                                        const QStringList &presetTerms, int &addedCount) {
+        for (const QString &presetTerm : presetTerms) {
+            if (!existingTerms.contains(presetTerm, Qt::CaseInsensitive)) {
+                existingTerms.append(presetTerm);
+                ++addedCount;
+            }
+        }
+        return existingTerms;
+    };
+
+    titlesAdded = 0;
+    skillsAdded = 0;
+    setTargetJobTitles(listWithMissingTermsAdded(targetJobTitles(), preset.jobTitles,
+                                                 titlesAdded));
+    setSkillKeywords(listWithMissingTermsAdded(skillKeywords(),
+                                               preset.strongSkills + preset.goodSkills,
+                                               skillsAdded));
 }
 
 ScoringProfile JobSearchProfile::scoringProfile() const
