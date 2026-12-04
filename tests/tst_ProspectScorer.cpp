@@ -75,6 +75,20 @@ private slots:
         QVERIFY(javascriptScore < 8);
     }
 
+    void aTargetOfOnlyRoleWordsKeepsItsFullPartialPoints()
+    {
+        JobSearchProfile profile;
+        profile.setTargetJobTitles({ QStringLiteral("Software Engineer") });
+        const ProspectScorer scorer(profile);
+
+        // Every word of the target is in the title, just in another order.
+        // That is a good match, so it gets the full 35 partial points.
+        const int reorderedScore =
+            scorer.scoreJobPosting(postingWith(QStringLiteral("Engineer, Software")))
+                .matchScoreOutOfOneHundred;
+        QCOMPARE(reorderedScore, 35);
+    }
+
     void javaDoesNotMatchJavaScript()
     {
         JobSearchProfile profile;
