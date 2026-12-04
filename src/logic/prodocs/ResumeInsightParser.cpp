@@ -140,9 +140,25 @@ const QRegularExpression &dateRangePattern()
 // than guess by position — which is wrong about half the time — look for what
 // each piece actually IS.
 //
-// Both tests below look for the word ANYWHERE in the piece, even inside a
-// longer word. So "lead" also matches "Leadership" and "inc" matches
-// "Lincoln".
+// Both tests below look for each word as a WHOLE word, so "lead" does not
+// match "Leadership" and "inc" does not match "Lincoln". A plain "s" on the
+// end is allowed, so "engineers" still counts as "engineer".
+
+// True when the piece holds one of the words as a whole word, with or without
+// an "s" on the end. Case does not matter.
+bool pieceHoldsWholeWordFrom(const QString &piece, const QStringList &words)
+{
+    for (const QString &word : words) {
+        const QRegularExpression wholeWordPattern(
+            QStringLiteral("\\b%1s?\\b").arg(QRegularExpression::escape(word)),
+            QRegularExpression::CaseInsensitiveOption);
+        if (wholeWordPattern.match(piece).hasMatch()) {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool looksLikeRoleTitle(const QString &piece)
 {
     static const QStringList roleWords = {
@@ -175,13 +191,7 @@ bool looksLikeRoleTitle(const QString &piece)
         QStringLiteral("dishwasher"), QStringLiteral("trainer"), QStringLiteral("tutor"),
         QStringLiteral("librarian"), QStringLiteral("pharmacist"), QStringLiteral("dj"),
     };
-    const QString loweredPiece = piece.toLower();
-    for (const QString &roleWord : roleWords) {
-        if (loweredPiece.contains(roleWord)) {
-            return true;
-        }
-    }
-    return false;
+    return pieceHoldsWholeWordFrom(piece, roleWords);
 }
 
 bool looksLikeEmployerName(const QString &piece)
@@ -196,13 +206,7 @@ bool looksLikeEmployerName(const QString &piece)
         QStringLiteral("university"), QStringLiteral("college"), QStringLiteral("associates"),
         QStringLiteral("partners"), QStringLiteral("services"), QStringLiteral("holdings"),
     };
-    const QString loweredPiece = piece.toLower();
-    for (const QString &employerWord : employerWords) {
-        if (loweredPiece.contains(employerWord)) {
-            return true;
-        }
-    }
-    return false;
+    return pieceHoldsWholeWordFrom(piece, employerWords);
 }
 
 // Some resumes — especially ones converted from markdown or plain text —

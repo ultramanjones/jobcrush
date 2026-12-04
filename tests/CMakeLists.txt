@@ -133,3 +133,9 @@ add_job_crush_test(tst_TaleoBoardSource
     ${CMAKE_SOURCE_DIR}/src/logic/jobscout/JobScoutReply.h
     ${CMAKE_SOURCE_DIR}/src/logic/jobscout/TaleoBoardSource.cpp
 )
+
+# Reading jobs, schooling and skills out of resume text.
+add_job_crush_test(tst_ResumeInsightParser
+    tst_ResumeInsightParser.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/prodocs/ResumeInsightParser.cpp
+)
