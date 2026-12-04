@@ -13,6 +13,7 @@
 #include "../logic/jobscout/JobSourceDescriptor.h"
 #include "../logic/pipelines/JobPipelines.h"
 #include "../logic/pipelines/TypedDateReader.h"
+#include "DiscoveredJobRowText.h"
 
 namespace {
 
@@ -54,31 +55,6 @@ QString postedDayTextFor(const JobPosting &jobPosting)
         return QStringLiteral("Yesterday");
     }
     return QLocale().toString(postedDate, QStringLiteral("MMMM d"));
-}
-
-// Returns the name to show for the place a posting came from. That place is
-// either a job SITE that Job Crush sweeps, such as Remotive, or an employer's
-// job BOARD that it reads, such as Ashby. Sites and boards are listed in two
-// different places. This function checks the site list first, then the
-// board list. An earlier version checked only the site list. Then "ashby"
-// showed on screen in lowercase, because Ashby is a board, not a site.
-QString sourceDisplayNameFor(const QString &sourceStorageName)
-{
-    bool descriptorFound = false;
-    const JobSourceDescriptor descriptor =
-        jobSourceDescriptorFor(sourceStorageName, descriptorFound);
-    if (descriptorFound) {
-        return descriptor.displayName;
-    }
-
-    const QString boardDisplayName = AtsBoardName::displayNameFor(sourceStorageName);
-    if (!boardDisplayName.isEmpty()) {
-        return boardDisplayName;
-    }
-
-    // Neither list knows this name. Show the stored name as it is. A blank
-    // space would look like a bug to the user.
-    return sourceStorageName;
 }
 
 QString matchStrengthTextFor(int matchScoreOutOfOneHundred)
@@ -198,17 +174,14 @@ QVariant DiscoveredJobListViewModel::data(const QModelIndex &modelIndex, int rol
     case LocationTextRole:      return jobPosting.locationText;
     case SalaryTextRole:        return jobPosting.salaryText;
     case SummaryLineRole:       return oneLineSummaryFrom(jobPosting.fullDescriptionText);
-    case SourceDisplayNameRole: return sourceDisplayNameFor(jobPosting.postingSource);
+    case SourceDisplayNameRole: return whoBroughtItInTextFor(jobPosting);
     case PostedDayTextRole:     return postedDayTextFor(jobPosting);
     case MatchScoreRole:        return matchScore;
     case MatchReasonsTextRole:
         return scoredJobPosting.matchResult.matchReasons.join(QStringLiteral(" · "));
     case MatchStrengthRole:     return matchStrengthTextFor(matchScore);
     case IsRemoteRoleRole:      return jobPosting.isRemoteRole;
-    case PostingSourceDisplayNameRole:
-        return jobPosting.postingSource.trimmed().isEmpty()
-            ? QString()
-            : sourceDisplayNameFor(jobPosting.postingSource);
+    case PostingSourceDisplayNameRole: return boardOrSiteTextFor(jobPosting);
     case WasAddedByHandRole:    return jobPosting.wasAddedByHand();
     case IsManualAllTheWayRole: return jobPosting.isManualAllTheWay();
     case JobPostingIdRole:      return jobPosting.jobPostingId;

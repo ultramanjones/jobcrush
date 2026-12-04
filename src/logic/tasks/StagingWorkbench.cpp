@@ -84,9 +84,7 @@ void StagingWorkbench::startPacketFor(qint64 jobApplicationId)
     StagedDocument checklistDocument;
     checklistDocument.jobApplicationId = jobApplicationId;
     checklistDocument.documentKind = StagedDocumentKind::Checklist;
-    checklistDocument.titleText = titleFor(AiBrainTaskKind::ParsePosting).isEmpty()
-        ? QStringLiteral("Checklist")
-        : QStringLiteral("What they asked for");
+    checklistDocument.titleText = QStringLiteral("What they asked for");
     checklistDocument.markdownText =
         requirementReader.checklistMarkdownFor(briefing.posting.fullDescriptionText);
     checklistDocument.wasWrittenByBrain = false;
