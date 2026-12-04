@@ -1,6 +1,10 @@
 #include <QtTest>
 
 #include <QDir>
+#include <QElapsedTimer>
+#include <QSignalSpy>
+#include <QSqlDatabase>
+#include <QTimer>
 #include <QFile>
 #include <QTemporaryDir>
 
@@ -76,6 +80,43 @@ private:
         return QDir(QDir(activeJobsPath).filePath(folderName)).filePath(QStringLiteral("JobQuest.txt"));
     }
 
+    // The folder work runs on a background thread and in slices on the event
+    // loop. These wait until it is done, so each test checks a finished look.
+    void waitForFolderWork()
+    {
+        QTRY_VERIFY_WITH_TIMEOUT(!activeJobs->isBusyWithFolders(), 30000);
+    }
+
+    void startAndWait()
+    {
+        activeJobs->startKeepingTheBoardAndFolderTheSame();
+        waitForFolderWork();
+    }
+
+    void lookAndWait()
+    {
+        activeJobs->lookAtEveryJobFolder();
+        waitForFolderWork();
+    }
+
+    // Starts an import and waits for importFinished. Returns true when at
+    // least one job folder was brought in. reasonText gets the sentence the
+    // user would read.
+    bool importAndWait(const QString &importPath, QString &reasonText)
+    {
+        QSignalSpy importSpy(activeJobs.get(), &ActiveJobsFolder::importFinished);
+        if (!activeJobs->importJobFolders(importPath, reasonText)) {
+            return false;
+        }
+        if (!importSpy.wait(30000)) {
+            reasonText = QStringLiteral("importFinished never came");
+            return false;
+        }
+        waitForFolderWork();
+        reasonText = importSpy.first().at(0).toString();
+        return importSpy.first().at(1).toInt() > 0;
+    }
+
     // The one card on the board. Most tests put exactly one job on it. Any
     // other count is logged and returns an empty card, so the checks that
     // follow fail with a clear reason.
@@ -139,7 +180,7 @@ private slots:
             "Quest created by: ChatGPT\nCompany: Acme\nTitle: Qt Dev\n"
             "Found on: FlexJobs\nStatus: Applied\nApplied on: 10/1/2026\n"
             "Where: Remote\nNotes: Jane is the recruiter\n"));
-        activeJobs->startKeepingTheBoardAndFolderTheSame();
+        startAndWait();
 
         const TargetedJob card = onlyCard();
         QCOMPARE(card.posting.companyName, QStringLiteral("Acme"));
@@ -159,14 +200,14 @@ private slots:
         const QString filePath = questPath(QStringLiteral("Acme - Qt Dev"));
         writeTextFile(filePath, QStringLiteral(
             "Company: Acme\nTitle: Qt Dev\nStatus: Applied\nApplied on: 10/1/2026\n"));
-        activeJobs->startKeepingTheBoardAndFolderTheSame();
+        startAndWait();
         QCOMPARE(onlyCard().campaign.pipelineStage, PipelineStage::Applied);
 
         writeTextFile(filePath, QStringLiteral(
             "Company: Acme\nTitle: Qt Developer\nStatus: Interview\n"
             "Applied on: 10/1/2026\nNotes: Call on Monday\n"));
         markChangedLater(filePath, 5);
-        activeJobs->lookAtEveryJobFolder();
+        lookAndWait();
 
         const TargetedJob card = onlyCard();
         QCOMPARE(card.campaign.pipelineStage, PipelineStage::Interview);
@@ -180,7 +221,7 @@ private slots:
         writeTextFile(filePath, QStringLiteral(
             "Company: Acme\nTitle: Qt Dev\nRecruiter: Jane\nStatus: Applied\n"
             "Applied on: 10/1/2026\n"));
-        activeJobs->startKeepingTheBoardAndFolderTheSame();
+        startAndWait();
 
         const qint64 cardId = onlyCard().campaign.jobApplicationId;
         QVERIFY(board->moveToStage(cardId, PipelineStage::Closed));
@@ -193,7 +234,7 @@ private slots:
         QVERIFY(fileText.contains(QStringLiteral("Applied on: 10/01/2026")));
 
         // Job Crush reading its own write must not change anything.
-        activeJobs->lookAtEveryJobFolder();
+        lookAndWait();
         QCOMPARE(onlyCard().campaign.pipelineStage, PipelineStage::Closed);
     }
 
@@ -201,14 +242,14 @@ private slots:
     {
         const QString filePath = questPath(QStringLiteral("Acme - Qt Dev"));
         writeTextFile(filePath, QStringLiteral("Company: Acme\nTitle: Qt Dev\nStatus: Crushed\n"));
-        activeJobs->startKeepingTheBoardAndFolderTheSame();
+        startAndWait();
         QVERIFY(!onlyCard().campaign.appliedTimestamp.isValid());
 
         // The outside AI moves the job to Applied and gives no date.
         writeTextFile(filePath, QStringLiteral("Company: Acme\nTitle: Qt Dev\nStatus: Applied\n"));
         markChangedLater(filePath, 5);
         const QDateTime beforeTheLook = QDateTime::currentDateTime().addSecs(-1);
-        activeJobs->lookAtEveryJobFolder();
+        lookAndWait();
 
         const QDateTime stamped = onlyCard().campaign.appliedTimestamp;
         QCOMPARE(onlyCard().campaign.pipelineStage, PipelineStage::Applied);
@@ -226,14 +267,14 @@ private slots:
     {
         const QString filePath = questPath(QStringLiteral("Acme - Qt Dev"));
         writeTextFile(filePath, QStringLiteral("Company: Acme\nTitle: Qt Dev\nStatus: Crushed\n"));
-        activeJobs->startKeepingTheBoardAndFolderTheSame();
+        startAndWait();
 
         // The AI writes Applied and today's date, with no time.
         writeTextFile(filePath, QStringLiteral(
             "Company: Acme\nTitle: Qt Dev\nStatus: Applied\nApplied on: %1\n")
                 .arg(JobQuestFile::appliedOnTextFor(QDate::currentDate())));
         markChangedLater(filePath, 5);
-        activeJobs->lookAtEveryJobFolder();
+        lookAndWait();
 
         // The move stamped the time. The file's date is the same day, so it
         // must not replace that time with noon.
@@ -246,12 +287,12 @@ private slots:
     {
         const QString filePath = questPath(QStringLiteral("Acme - Qt Dev"));
         writeTextFile(filePath, QStringLiteral("Company: Acme\nTitle: Qt Dev\nStatus: Crushed\n"));
-        activeJobs->startKeepingTheBoardAndFolderTheSame();
+        startAndWait();
 
         // The outside AI changes one line: Status: Escaped.
         writeTextFile(filePath, QStringLiteral("Company: Acme\nTitle: Qt Dev\nStatus: Escaped\n"));
         markChangedLater(filePath, 5);
-        activeJobs->lookAtEveryJobFolder();
+        lookAndWait();
 
         QCOMPARE(onlyCard().campaign.pipelineStage, PipelineStage::Escaped);
         QVERIFY(!onlyCard().campaign.appliedTimestamp.isValid());
@@ -289,7 +330,7 @@ private slots:
 
     void aCardCrushedInJobCrushGetsAFolder()
     {
-        activeJobs->startKeepingTheBoardAndFolderTheSame();
+        startAndWait();
 
         JobPosting posting;
         posting.companyName = QStringLiteral("Beta Corp");
@@ -310,7 +351,7 @@ private slots:
     void aBrokenFileIsReportedAndNotPutOnTheBoard()
     {
         writeTextFile(questPath(QStringLiteral("Mystery")), QStringLiteral("Company: Acme\n"));
-        activeJobs->startKeepingTheBoardAndFolderTheSame();
+        startAndWait();
         QCOMPARE(board->everyTargetedJob().count(), 0);
         QCOMPARE(activeJobs->folderProblemSentences().count(), 1);
         QVERIFY(activeJobs->folderProblemSentences().first().startsWith(QStringLiteral("Mystery: ")));
@@ -320,7 +361,7 @@ private slots:
     {
         const QString filePath = questPath(QStringLiteral("Acme - Qt Dev"));
         writeTextFile(filePath, QStringLiteral("Company: Acme\nTitle: Qt Dev\n"));
-        activeJobs->startKeepingTheBoardAndFolderTheSame();
+        startAndWait();
         const qint64 cardId = onlyCard().campaign.jobApplicationId;
 
         QVERIFY(QDir(QFileInfo(filePath).absolutePath()).removeRecursively());
@@ -331,7 +372,7 @@ private slots:
 
     void importReadsTheOlderLayoutAndLeavesTheOriginalAlone()
     {
-        activeJobs->startKeepingTheBoardAndFolderTheSame();
+        startAndWait();
 
         const QString importPath = QDir(workFolder.path()).filePath(
             QStringLiteral("Application Complete %1").arg(QDateTime::currentMSecsSinceEpoch()));
@@ -349,7 +390,7 @@ private slots:
                       QStringLiteral("HOW: https://example.com\n"));
 
         QString reasonText;
-        QVERIFY2(activeJobs->importJobFolders(importPath, reasonText), qPrintable(reasonText));
+        QVERIFY2(importAndWait(importPath, reasonText), qPrintable(reasonText));
 
         const TargetedJob card = onlyCard();
         QCOMPARE(card.posting.companyName, QStringLiteral("Shield AI"));
@@ -368,13 +409,13 @@ private slots:
                                    .filePath(QStringLiteral("JobQuest.txt"))));
 
         // Importing again changes nothing.
-        QVERIFY(!activeJobs->importJobFolders(importPath, reasonText));
+        QVERIFY(!importAndWait(importPath, reasonText));
         QCOMPARE(board->everyTargetedJob().count(), 1);
     }
 
     void anImportedJobAlreadyOnTheBoardKeepsItsColumn()
     {
-        activeJobs->startKeepingTheBoardAndFolderTheSame();
+        startAndWait();
 
         JobPosting posting;
         posting.companyName = QStringLiteral("Shield AI");
@@ -399,7 +440,7 @@ private slots:
         writeTextFile(QDir(importPath).filePath(
                           QStringLiteral("Shield AI - Staff Engineer GCS/HOW TO APPLY.txt")),
                       QStringLiteral("HOW: https://jobs.lever.co/shieldai/abc-123\n"));
-        QVERIFY2(activeJobs->importJobFolders(importPath, reasonText), qPrintable(reasonText));
+        QVERIFY2(importAndWait(importPath, reasonText), qPrintable(reasonText));
 
         QCOMPARE(board->everyTargetedJob().count(), 1);
         QCOMPARE(onlyCard().campaign.pipelineStage, PipelineStage::Closed);
@@ -407,11 +448,238 @@ private slots:
         QVERIFY2(fileText.contains(QStringLiteral("Status: Closed")), qPrintable(fileText));
     }
 
+
+    // --- Edge cases: two jobs, missing files, outside changes --------------
+
+    void twoFoldersForTheSameJobMakeOneCard()
+    {
+        // Both folders name the same posting link, so they are the same job.
+        // Both are new, so both are read in the same look.
+        writeTextFile(questPath(QStringLiteral("Acme - Qt Dev")), QStringLiteral(
+            "Company: Acme\nTitle: Qt Dev\nPosting link: https://jobs.lever.co/acme/abc-1\n"));
+        writeTextFile(questPath(QStringLiteral("Acme - Qt Dev copy")), QStringLiteral(
+            "Company: Acme\nTitle: Qt Dev\nPosting link: https://jobs.lever.co/acme/abc-1\n"));
+        startAndWait();
+
+        QCOMPARE(board->everyTargetedJob().count(), 1);
+        QCOMPARE(activeJobs->folderProblemSentences().count(), 1);
+        QVERIFY2(activeJobs->folderProblemSentences().first().startsWith(
+                     QStringLiteral("Acme - Qt Dev copy: This is the same job")),
+                 qPrintable(activeJobs->folderProblemSentences().first()));
+    }
+
+    void twoJobsAtTheSameCompanyMakeTwoCards()
+    {
+        writeTextFile(questPath(QStringLiteral("Acme - Qt Dev")),
+                      QStringLiteral("Company: Acme\nTitle: Qt Dev\n"));
+        writeTextFile(questPath(QStringLiteral("Acme - QML Lead")),
+                      QStringLiteral("Company: Acme\nTitle: QML Lead\n"));
+        startAndWait();
+
+        QCOMPARE(board->everyTargetedJob().count(), 2);
+        QVERIFY(activeJobs->folderProblemSentences().isEmpty());
+        for (const TargetedJob &card : board->everyTargetedJob()) {
+            QVERIFY(!activeJobs->jobFolderPathForCard(card.campaign.jobApplicationId).isEmpty());
+        }
+        // No extra folders were made for either card.
+        QCOMPARE(QDir(activeJobsPath).entryList(QDir::Dirs | QDir::NoDotAndDotDot).count(), 2);
+    }
+
+    void twoCardsWithTheSameNameGetTwoFolders()
+    {
+        startAndWait();
+        // Same company and title, different places: two different jobs.
+        for (const QString &place : { QStringLiteral("Boston, MA"), QStringLiteral("Austin, TX") }) {
+            JobPosting posting;
+            posting.companyName = QStringLiteral("Acme");
+            posting.positionTitle = QStringLiteral("Qt Dev");
+            posting.locationText = place;
+            posting.discoveredTimestamp = QDateTime::currentDateTime();
+            QVERIFY(postingRepository->insertJobPosting(posting));
+            QString reasonText;
+            QVERIFY(board->crushJobPosting(posting.jobPostingId, reasonText));
+        }
+        QVERIFY(QFile::exists(questPath(QStringLiteral("Acme - Qt Dev"))));
+        QVERIFY(QFile::exists(questPath(QStringLiteral("Acme - Qt Dev (2)"))));
+
+        // Reading them back does not merge them or report a problem.
+        lookAndWait();
+        QCOMPARE(board->everyTargetedJob().count(), 2);
+        QVERIFY(activeJobs->folderProblemSentences().isEmpty());
+    }
+
+    void aMissingQuestFileIsWrittenAgainFromItsCard()
+    {
+        const QString filePath = questPath(QStringLiteral("Acme - Qt Dev"));
+        writeTextFile(filePath, QStringLiteral(
+            "Company: Acme\nTitle: Qt Dev\nStatus: Applied\nApplied on: 10/1/2026\n"));
+        startAndWait();
+
+        QVERIFY(QFile::remove(filePath));
+        lookAndWait();
+
+        const QString fileText = readTextFile(filePath);
+        QVERIFY2(fileText.contains(QStringLiteral("Company: Acme")), qPrintable(fileText));
+        QVERIFY(fileText.contains(QStringLiteral("Title: Qt Dev")));
+        QVERIFY(fileText.contains(QStringLiteral("Status: Applied")));
+        QVERIFY(activeJobs->folderProblemSentences().isEmpty());
+        QVERIFY2(activeJobs->lastLookText().contains(QStringLiteral("was missing")),
+                 qPrintable(activeJobs->lastLookText()));
+        QCOMPARE(board->everyTargetedJob().count(), 1);
+    }
+
+    void movingACardWithAMissingFileWritesTheWholeFile()
+    {
+        const QString filePath = questPath(QStringLiteral("Acme - Qt Dev"));
+        writeTextFile(filePath, QStringLiteral("Company: Acme\nTitle: Qt Dev\n"));
+        startAndWait();
+        const qint64 cardId = onlyCard().campaign.jobApplicationId;
+
+        // The file is gone but the folder is still there. Moving the card
+        // used to write a file with only Status, Applied on and Notes in it.
+        QVERIFY(QFile::remove(filePath));
+        QVERIFY(board->moveToStage(cardId, PipelineStage::Applied));
+
+        const QString fileText = readTextFile(filePath);
+        QVERIFY2(fileText.contains(QStringLiteral("Company: Acme")), qPrintable(fileText));
+        QVERIFY(fileText.contains(QStringLiteral("Title: Qt Dev")));
+        QVERIFY(fileText.contains(QStringLiteral("Status: Applied")));
+    }
+
+    void aFolderWithNoQuestFileAndNoCardIsReported()
+    {
+        QVERIFY(QDir().mkpath(QDir(activeJobsPath).filePath(QStringLiteral("Just Notes"))));
+        startAndWait();
+        QCOMPARE(board->everyTargetedJob().count(), 0);
+        QCOMPARE(activeJobs->folderProblemSentences().count(), 1);
+        QVERIFY(activeJobs->folderProblemSentences().first().startsWith(
+            QStringLiteral("Just Notes: There is no JobQuest.txt")));
+    }
+
+    void aRenamedFolderKeepsItsCard()
+    {
+        writeTextFile(questPath(QStringLiteral("Acme - Qt Dev")),
+                      QStringLiteral("Company: Acme\nTitle: Qt Dev\nStatus: Applied\n"));
+        startAndWait();
+        const qint64 cardId = onlyCard().campaign.jobApplicationId;
+
+        QVERIFY(QDir(activeJobsPath).rename(QStringLiteral("Acme - Qt Dev"),
+                                            QStringLiteral("Acme Qt Dev, sent")));
+        lookAndWait();
+
+        QCOMPARE(board->everyTargetedJob().count(), 1);
+        QCOMPARE(onlyCard().campaign.jobApplicationId, cardId);
+        QVERIFY2(activeJobs->folderProblemSentences().isEmpty(),
+                 qPrintable(activeJobs->folderProblemSentences().join(QLatin1Char('\n'))));
+        QVERIFY(activeJobs->jobFolderPathForCard(cardId).endsWith(QStringLiteral("Acme Qt Dev, sent")));
+        // No new folder was made under the old name.
+        QCOMPARE(QDir(activeJobsPath).entryList(QDir::Dirs | QDir::NoDotAndDotDot).count(), 1);
+    }
+
+    void aFileChangedDuringALookIsReadAgain()
+    {
+        const QString filePath = questPath(QStringLiteral("Acme - Qt Dev"));
+        writeTextFile(filePath, QStringLiteral("Company: Acme\nTitle: Qt Dev\nStatus: Applied\n"));
+        startAndWait();
+
+        // A look starts, and an outside AI saves the file while it runs. The
+        // reader may see the old file or the new one. Either way, the board
+        // must end up following the new one.
+        activeJobs->lookAtEveryJobFolder();
+        writeTextFile(filePath, QStringLiteral("Company: Acme\nTitle: Qt Dev\nStatus: Interview\n"));
+        markChangedLater(filePath, 5);
+        QTRY_COMPARE_WITH_TIMEOUT(onlyCard().campaign.pipelineStage, PipelineStage::Interview, 10000);
+    }
+
+    void aLookWhileBusyRunsAgainAfterward()
+    {
+        writeTextFile(questPath(QStringLiteral("Acme - Qt Dev")),
+                      QStringLiteral("Company: Acme\nTitle: Qt Dev\n"));
+        activeJobs->startKeepingTheBoardAndFolderTheSame();
+        QVERIFY(activeJobs->isBusyWithFolders());
+
+        // A second folder arrives while the first look runs.
+        writeTextFile(questPath(QStringLiteral("Beta - QML Lead")),
+                      QStringLiteral("Company: Beta\nTitle: QML Lead\n"));
+        activeJobs->lookAtEveryJobFolder();
+
+        QString reasonText;
+        QVERIFY(!activeJobs->setFolderPath(QDir(workFolder.path()).filePath(QStringLiteral("other")),
+                                           reasonText));
+        QVERIFY(reasonText.contains(QStringLiteral("still working")));
+
+        QTRY_COMPARE_WITH_TIMEOUT(board->everyTargetedJob().count(), 2, 10000);
+    }
+
+    // --- A big folder ------------------------------------------------------
+
+    void twoHundredSeventyFoldersDoNotFreezeTheWindow()
+    {
+        // About the size of the user's real database, so the duplicate check
+        // has thousands of postings to look through.
+        QSqlDatabase connection = database->connection();
+        QVERIFY(connection.transaction());
+        for (int postingNumber = 0; postingNumber < 3000; ++postingNumber) {
+            JobPosting posting;
+            posting.companyName = QStringLiteral("Swept %1").arg(postingNumber);
+            posting.positionTitle = QStringLiteral("Engineer");
+            posting.sourceUrl = QStringLiteral("https://boards.greenhouse.io/swept%1/jobs/%2")
+                                    .arg(postingNumber).arg(1000 + postingNumber);
+            posting.fullDescriptionText = QString(3000, QLatin1Char('x'));
+            posting.discoveredTimestamp = QDateTime::currentDateTime();
+            QVERIFY(postingRepository->insertJobPosting(posting));
+        }
+        QVERIFY(connection.commit());
+
+        // 270 job folders, each with a resume beside the JobQuest.txt.
+        const QString importPath = QDir(workFolder.path()).filePath(
+            QStringLiteral("Big %1").arg(QDateTime::currentMSecsSinceEpoch()));
+        for (int jobNumber = 0; jobNumber < 270; ++jobNumber) {
+            const QString folderName = QStringLiteral("Company %1 - Qt Dev").arg(jobNumber);
+            writeTextFile(QDir(QDir(importPath).filePath(folderName)).filePath(QStringLiteral("JobQuest.txt")),
+                          QStringLiteral("Company: Company %1\nTitle: Qt Dev\nStatus: Applied\n"
+                                         "Applied on: 10/1/2026\nPosting link: https://example.com/%1\n")
+                              .arg(jobNumber));
+            writeTextFile(QDir(QDir(importPath).filePath(folderName)).filePath(QStringLiteral("resume.docx")),
+                          QString(20000, QLatin1Char('r')));
+        }
+        startAndWait();
+
+        // A timer that should fire every 10 ms. The longest gap between two
+        // firings is how long the window would have stopped answering.
+        QElapsedTimer sinceLastTick;
+        qint64 longestGapMilliseconds = 0;
+        QTimer tick;
+        tick.setInterval(10);
+        connect(&tick, &QTimer::timeout, this, [&]() {
+            longestGapMilliseconds = qMax(longestGapMilliseconds, sinceLastTick.restart());
+        });
+        int boardChangedCount = 0;
+        connect(board.get(), &JobPipelines::boardChanged, this, [&]() { ++boardChangedCount; });
+
+        QElapsedTimer wholeImport;
+        wholeImport.start();
+        sinceLastTick.start();
+        tick.start();
+        QString reasonText;
+        QVERIFY2(importAndWait(importPath, reasonText), qPrintable(reasonText));
+        tick.stop();
+
+        qInfo().noquote() << QStringLiteral(
+            "270 folders: %1 ms in all, longest gap %2 ms, boardChanged sent %3 times")
+                .arg(wholeImport.elapsed()).arg(longestGapMilliseconds).arg(boardChangedCount);
+        QCOMPARE(board->everyTargetedJob().count(), 270);
+        QVERIFY2(reasonText.startsWith(QStringLiteral("Brought in 270 jobs.")), qPrintable(reasonText));
+        QVERIFY2(longestGapMilliseconds < 1000,
+                 qPrintable(QStringLiteral("the window stopped for %1 ms").arg(longestGapMilliseconds)));
+        QVERIFY(boardChangedCount < 100);
+    }
+
     // --- AI apps working the board (AiAppRequests) ------------------------
 
     void anAiAppAddsAJobAndItGetsAFolder()
     {
-        activeJobs->startKeepingTheBoardAndFolderTheSame();
+        startAndWait();
         const AiAppRequests requests(*board, *postingRepository, *activeJobs);
         const QDate today(2026, 10, 16);
 
@@ -444,7 +712,7 @@ private slots:
 
     void anAiAppMovingAJobPastCrushedStampsTheDate()
     {
-        activeJobs->startKeepingTheBoardAndFolderTheSame();
+        startAndWait();
         const AiAppRequests requests(*board, *postingRepository, *activeJobs);
         const QDate today = QDate::currentDate();
 
@@ -483,7 +751,7 @@ private slots:
 
     void anAiAppMovesMarksAndNotesAJob()
     {
-        activeJobs->startKeepingTheBoardAndFolderTheSame();
+        startAndWait();
         const AiAppRequests requests(*board, *postingRepository, *activeJobs);
         const QDate today(2026, 10, 16);
 

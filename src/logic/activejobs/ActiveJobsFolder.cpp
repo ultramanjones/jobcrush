@@ -2,11 +2,10 @@
 
 #include <QDebug>
 #include <QDir>
-#include <QDirIterator>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
-#include <QRegularExpression>
-#include <QSaveFile>
+#include <QSet>
 #include <QSettings>
 #include <QStandardPaths>
 
@@ -26,37 +25,10 @@ const QString folderPathSettingKey = QStringLiteral("activeJobs/folderPath");
 // is a file read wrong.
 constexpr int quietMillisecondsBeforeReading = 1000;
 
-// The longest name a new job folder gets. A long folder name makes every path
-// inside it long, and many Windows programs refuse a path over 260 characters.
-constexpr int longestFolderNameLength = 80;
-
-// The board stores an applied date at noon. JobPipelines::setAppliedDate says
-// why. The same hour is used here so the two always agree.
+// The board stores an applied date at noon. A date stored at midnight can slide
+// to the day before when it is read in another time zone; noon has twelve hours
+// of room either way. JobPipelines uses the same hour, so the two always agree.
 constexpr int appliedHourOfDay = 12;
-
-// A name Windows accepts for a folder. The characters it refuses are taken
-// out, and so are trailing dots and spaces, which it quietly drops.
-QString folderNameWindowsAccepts(const QString &wantedName)
-{
-    // The characters Windows refuses in a name: < > : " / \ | ? * and the
-    // control characters 0 to 31. Each one becomes a space.
-    static const QRegularExpression refusedCharacters(
-        QStringLiteral("[<>:\"/\\\\|?*\\x00-\\x1F]"));
-    QString cleanName = wantedName;
-    cleanName.replace(refusedCharacters, QStringLiteral(" "));
-    // Runs of spaces become one space, and the ends are trimmed.
-    cleanName = cleanName.simplified();
-    if (cleanName.size() > longestFolderNameLength) {
-        cleanName = cleanName.left(longestFolderNameLength).trimmed();
-    }
-    while (cleanName.endsWith(QLatin1Char('.')) || cleanName.endsWith(QLatin1Char(' '))) {
-        cleanName.chop(1);
-    }
-    if (cleanName.isEmpty()) {
-        cleanName = QStringLiteral("Job");
-    }
-    return cleanName;
-}
 
 // The whole file as text. fileWasRead is false when it could not be opened.
 // The caller says what went wrong, because only it knows which folder this is.
@@ -104,50 +76,11 @@ QDate appliedDayOf(const QDateTime &appliedTimestamp)
     return appliedTimestamp.isValid() ? appliedTimestamp.date() : QDate();
 }
 
-// True when a folder holds a job: a JobQuest.txt, or the older HOW TO APPLY.txt.
-bool isJobFolder(const QDir &folder)
-{
-    return folder.exists(JobQuestFile::FileName)
-           || folder.exists(OlderJobFolderReader::HowToApplyFileName);
-}
-
-// Copies a folder and everything in it. Never overwrites: the target is
-// always a folder that did not exist a moment ago.
-bool copyFolder(const QString &sourceFolderPath, const QString &targetFolderPath)
-{
-    QDir sourceFolder(sourceFolderPath);
-    if (!QDir().mkpath(targetFolderPath)) {
-        qWarning().noquote() << QStringLiteral(
-            "ActiveJobsFolder copyFolder: could not make folder \"%1\" — mkpath failed")
-                .arg(targetFolderPath);
-        return false;
-    }
-    // Walks every file and folder below the source, at any depth. Each one
-    // goes to the same place below the target. A folder is made before the
-    // files in it, because the walk reaches a folder before its contents.
-    QDirIterator everyEntry(sourceFolderPath,
-                            QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden,
-                            QDirIterator::Subdirectories);
-    while (everyEntry.hasNext()) {
-        const QString sourcePath = everyEntry.next();
-        const QString relativePath = sourceFolder.relativeFilePath(sourcePath);
-        const QString targetPath = QDir(targetFolderPath).filePath(relativePath);
-        if (everyEntry.fileInfo().isDir()) {
-            if (!QDir().mkpath(targetPath)) {
-                qWarning().noquote() << QStringLiteral(
-                    "ActiveJobsFolder copyFolder: could not make folder \"%1\" — mkpath "
-                    "failed").arg(targetPath);
-                return false;
-            }
-        } else if (!QFile::copy(sourcePath, targetPath)) {
-            qWarning().noquote() << QStringLiteral(
-                "ActiveJobsFolder copyFolder: could not copy \"%1\" to \"%2\" — QFile::copy "
-                "failed").arg(sourcePath, targetPath);
-            return false;
-        }
-    }
-    return true;
-}
+// How long one slice of work on the main thread may run before the window
+// gets a turn to redraw and answer clicks. Each slice ends with one redraw of
+// the board, so a slice must not be too short either, or the redraws take
+// longer than the work.
+constexpr qint64 millisecondsOfWorkPerSlice = 150;
 
 } // namespace
 
@@ -171,7 +104,26 @@ ActiveJobsFolder::ActiveJobsFolder(JobPipelines &pipelines,
             this, &ActiveJobsFolder::somethingChangedOnDisk);
 
     connect(&board, &JobPipelines::boardChanged,
-            this, &ActiveJobsFolder::writeBoardChangesToFolders);
+            this, &ActiveJobsFolder::whenTheBoardChanges);
+
+    // The reader lives on its own thread. Its signals reach this object
+    // through the event loop, so these two functions always run on the main
+    // thread. The result type must be registered for that.
+    qRegisterMetaType<JobFolderLookResult>();
+    folderReader = new JobFolderReader;
+    folderReader->moveToThread(&folderReaderThread);
+    connect(&folderReaderThread, &QThread::finished, folderReader, &QObject::deleteLater);
+    connect(folderReader, &JobFolderReader::progressMade,
+            this, &ActiveJobsFolder::whenTheReaderMakesProgress);
+    connect(folderReader, &JobFolderReader::everyJobFolderRead,
+            this, &ActiveJobsFolder::whenEveryJobFolderIsRead);
+    folderReaderThread.start();
+}
+
+ActiveJobsFolder::~ActiveJobsFolder()
+{
+    folderReaderThread.quit();
+    folderReaderThread.wait();
 }
 
 void ActiveJobsFolder::loadFromSettings()
@@ -210,6 +162,14 @@ void ActiveJobsFolder::startKeepingTheBoardAndFolderTheSame()
 
 bool ActiveJobsFolder::setFolderPath(const QString &newFolderPath, QString &reasonText)
 {
+    // The work in progress belongs to the old folder. Changing the folder now
+    // would tie the old folder's jobs to the new one.
+    if (isBusyWithFolders()) {
+        reasonText = QStringLiteral("Job Crush is still working through your job "
+                                    "folders. Wait for the bar to finish, then pick the "
+                                    "folder again.");
+        return false;
+    }
     const QString cleanPath = QDir::cleanPath(newFolderPath.trimmed());
     if (cleanPath.isEmpty()) {
         reasonText = QStringLiteral("No folder was picked, so nothing changed.");
@@ -239,7 +199,7 @@ bool ActiveJobsFolder::setFolderPath(const QString &newFolderPath, QString &reas
 
     lookAtEveryJobFolder();
     reasonText = QStringLiteral("Your Active Jobs folder is now %1. The old folder was "
-                                "left as it was.")
+                                "left as it was. Job Crush is reading the new one now.")
                      .arg(QDir::toNativeSeparators(chosenFolderPath));
     return true;
 }
@@ -288,78 +248,274 @@ void ActiveJobsFolder::lookAtEveryJobFolder()
     if (!hasStarted) {
         return;
     }
+    if (isBusyWithFolders()) {
+        lookAgainWhenDone = true;
+        return;
+    }
+    startFolderWork(QString());
+}
 
-    followingTheFiles = true;
-    problemSentences.clear();
+bool ActiveJobsFolder::isBusyWithFolders() const
+{
+    return folderWorkStep != FolderWorkStep::Idle;
+}
+
+QString ActiveJobsFolder::folderWorkStepText() const
+{
+    return folderWorkStepWords;
+}
+
+int ActiveJobsFolder::folderWorkDone() const
+{
+    return folderWorkFoldersDone;
+}
+
+int ActiveJobsFolder::folderWorkTotal() const
+{
+    return folderWorkFolderCount;
+}
+
+void ActiveJobsFolder::setFolderWorkProgress(FolderWorkStep step, const QString &stepText,
+                                             int foldersDone, int folderCount)
+{
+    folderWorkStep = step;
+    folderWorkStepWords = stepText;
+    folderWorkFoldersDone = foldersDone;
+    folderWorkFolderCount = folderCount;
+    emit folderWorkProgressChanged();
+}
+
+// --- Step 1: the reader reads, on its own thread ------------------------------
+
+void ActiveJobsFolder::startFolderWork(const QString &importFromFolderPath)
+{
+    lookAgainWhenDone = false;
+
+    // The links are read fresh from the database at the start of every look.
+    // The reader is told the last-changed time Job Crush saved for each file,
+    // so it only reads the files that changed.
     links = linkRepository.loadAllActiveJobFolders();
-
-    int jobsAdded = 0;
-    int jobsChanged = 0;
-    jobFoldersSeen = 0;
-
-    const QDir activeJobsFolder(folderPath());
-    const QStringList folderNames =
-        activeJobsFolder.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
-
-    for (const QString &folderName : folderNames) {
-        const QDir jobFolder(activeJobsFolder.filePath(folderName));
-        const QString questFilePath = jobFolder.filePath(JobQuestFile::FileName);
-
-        if (!jobFolder.exists(JobQuestFile::FileName)) {
-            if (OlderJobFolderReader::isOlderJobFolder(jobFolder)) {
-                reportProblem(folderName,
-                              QStringLiteral("This folder has a HOW TO APPLY.txt but no "
-                                             "JobQuest.txt. Use Import a folder in "
-                                             "Settings to bring it in."));
-            } else {
-                reportProblem(folderName,
-                              QStringLiteral("There is no JobQuest.txt in this folder, "
-                                             "so Job Crush does not know what job it "
-                                             "is."));
-            }
-            continue;
-        }
-        ++jobFoldersSeen;
-
-        const QDateTime fileChangedTimestamp = lastChangedTimeOf(questFilePath);
-        ActiveJobFolder *link = linkForFolder(folderName);
-        if (link && link->fileChangedTimestamp.isValid()
-                && link->fileChangedTimestamp == fileChangedTimestamp) {
-            continue; // unchanged since Job Crush last read or wrote it
-        }
-
-        bool fileWasRead = false;
-        const QString fileText = readWholeFile(questFilePath, fileWasRead);
-        if (!fileWasRead) {
-            reportProblem(folderName,
-                          QStringLiteral("Job Crush could not open JobQuest.txt. If "
-                                         "another program has it open, close it."));
-            continue;
-        }
-
-        const JobQuestFile::ReadResult readResult = JobQuestFile::readQuestText(fileText);
-        for (const QString &problemSentence : readResult.problemSentences) {
-            reportProblem(folderName, problemSentence);
-        }
-        if (!readResult.hasWhatTheBoardNeeds) {
-            continue; // read again once it is fixed, because its time will change
-        }
-
-        if (link) {
-            followChangedFile(*link, readResult.quest, fileChangedTimestamp, folderName);
-            ++jobsChanged;
-        } else if (putNewFolderOnTheBoard(folderName, readResult.quest,
-                                          fileChangedTimestamp)) {
-            ++jobsAdded;
+    JobFolderLookRequest lookRequest;
+    lookRequest.activeJobsFolderPath = folderPath();
+    lookRequest.importFromFolderPath = importFromFolderPath;
+    for (const ActiveJobFolder &link : std::as_const(links)) {
+        if (link.fileChangedTimestamp.isValid()) {
+            lookRequest.knownFileTimestamps.insert(link.folderName.toLower(),
+                                                   link.fileChangedTimestamp);
         }
     }
 
-    followingTheFiles = false;
+    setFolderWorkProgress(FolderWorkStep::WaitingForTheReader,
+                          importFromFolderPath.isEmpty() ? JobFolderReader::readingStepText()
+                                                         : JobFolderReader::copyingStepText(),
+                          0, 0);
 
-    // Cards that have no folder yet get one, and anything the user changed
-    // on the board while the files were being read is written out.
-    writeBoardChangesToFolders();
-    watchEveryJobFolder();
+    // The call is queued, so it runs on the reader's thread when that thread
+    // gets to it.
+    const int requestNumber = ++lastLookRequestNumber;
+    QMetaObject::invokeMethod(folderReader,
+                              [reader = folderReader, requestNumber, lookRequest]() {
+        reader->readEveryJobFolder(requestNumber, lookRequest);
+    });
+}
+
+void ActiveJobsFolder::whenTheReaderMakesProgress(int requestNumber, const QString &stepText,
+                                                  int foldersDone, int folderCount)
+{
+    if (requestNumber != lastLookRequestNumber
+            || folderWorkStep != FolderWorkStep::WaitingForTheReader) {
+        return;
+    }
+    setFolderWorkProgress(FolderWorkStep::WaitingForTheReader, stepText, foldersDone,
+                          folderCount);
+}
+
+void ActiveJobsFolder::whenEveryJobFolderIsRead(int requestNumber,
+                                                const JobFolderLookResult &lookResult)
+{
+    if (requestNumber != lastLookRequestNumber) {
+        return; // an old request; a newer one is on its way
+    }
+
+    pendingLook = lookResult;
+    nextReadingIndex = 0;
+    postingsKnownThisLook.clear();
+    postingsLoadedThisLook = false;
+    foldersSeenThisLook = 0;
+    jobsAddedThisLook = 0;
+    jobsChangedThisLook = 0;
+    questFilesWrittenAgainThisLook = 0;
+    problemsThisLook.clear();
+
+    if (!lookResult.activeJobsFolderExists) {
+        pendingLook.readings.clear();
+        lastLookSentence = QStringLiteral(
+            "Job Crush could not make the Active Jobs folder at %1. Pick a different "
+            "folder in Settings.").arg(QDir::toNativeSeparators(lookResult.activeJobsFolderPath));
+        finishFolderWork();
+        return;
+    }
+
+    // The links again. Nothing changed them while the reader worked, because
+    // whenTheBoardChanges writes nothing while the folder work runs, but a
+    // fresh read costs little and is sure.
+    links = linkRepository.loadAllActiveJobFolders();
+
+    setFolderWorkProgress(FolderWorkStep::PuttingJobsOnTheBoard,
+                          QStringLiteral("Putting jobs on your board"), 0,
+                          pendingLook.readings.count());
+    followSomeReadings();
+}
+
+// --- Step 2: the readings go on the board, a slice at a time ------------------
+
+void ActiveJobsFolder::followSomeReadings()
+{
+    QElapsedTimer sliceTimer;
+    sliceTimer.start();
+
+    // One boardChanged at the end of the slice, not one per job. Each one
+    // makes five other objects redraw or recount.
+    board.holdBoardChanged();
+    while (nextReadingIndex < pendingLook.readings.count()
+           && sliceTimer.elapsed() < millisecondsOfWorkPerSlice) {
+        followOneReading(pendingLook.readings.at(nextReadingIndex));
+        ++nextReadingIndex;
+    }
+    board.releaseBoardChanged();
+
+    setFolderWorkProgress(FolderWorkStep::PuttingJobsOnTheBoard, folderWorkStepWords,
+                          nextReadingIndex, pendingLook.readings.count());
+
+    if (nextReadingIndex < pendingLook.readings.count()) {
+        // The event loop redraws the window and answers clicks, then calls
+        // this again.
+        QTimer::singleShot(0, this, &ActiveJobsFolder::followSomeReadings);
+        return;
+    }
+
+    // The postings are not needed any more, and there may be thousands.
+    postingsKnownThisLook.clear();
+    postingsLoadedThisLook = false;
+
+    jobFoldersSeen = foldersSeenThisLook;
+    cardsWithNoFolderAtStart = cardsWithNoJobFolder();
+    setFolderWorkProgress(FolderWorkStep::MakingJobFolders,
+                          QStringLiteral("Making job folders for your cards"), 0,
+                          cardsWithNoFolderAtStart);
+    makeSomeJobFolders();
+}
+
+void ActiveJobsFolder::followOneReading(const JobFolderReading &reading)
+{
+    using WhatWasFound = JobFolderReading::WhatWasFound;
+    const QString &folderName = reading.folderName;
+
+    switch (reading.whatWasFound) {
+    case WhatWasFound::OlderLayoutOnly:
+        reportProblem(folderName,
+                      QStringLiteral("This folder has a HOW TO APPLY.txt but no "
+                                     "JobQuest.txt. Use Import a folder in Settings to "
+                                     "bring it in."));
+        return;
+    case WhatWasFound::QuestFileMissing:
+        // A folder tied to a card still belongs to that card. Job Crush knows
+        // what job it is, so it writes the file again.
+        if (writeMissingQuestFileFromCard(folderName)) {
+            ++foldersSeenThisLook;
+            ++questFilesWrittenAgainThisLook;
+            return;
+        }
+        reportProblem(folderName,
+                      QStringLiteral("There is no JobQuest.txt in this folder, so Job "
+                                     "Crush does not know what job it is."));
+        return;
+    case WhatWasFound::CouldNotOpen:
+        ++foldersSeenThisLook;
+        reportProblem(folderName,
+                      QStringLiteral("Job Crush could not open JobQuest.txt. If another "
+                                     "program has it open, close it."));
+        return;
+    case WhatWasFound::ChangedWhileBeingRead:
+        // Another program was writing the file. Windows reports the change,
+        // but this makes sure the file is read again even if that report was
+        // missed.
+        ++foldersSeenThisLook;
+        lookAgainWhenDone = true;
+        return;
+    case WhatWasFound::QuestFileUnchanged:
+        ++foldersSeenThisLook;
+        return;
+    case WhatWasFound::QuestFileRead:
+        break;
+    }
+    ++foldersSeenThisLook;
+
+    // The reader read this file a moment ago, on its own thread. If the file
+    // has changed since then, what was read is old. Either another program
+    // saved it again, or Job Crush wrote a card's change into it. The old
+    // reading is dropped, and the next look reads the file as it is now.
+    const QString questFilePath =
+        QDir(QDir(folderPath()).filePath(folderName)).filePath(JobQuestFile::FileName);
+    if (lastChangedTimeOf(questFilePath) != reading.fileChangedTimestamp) {
+        lookAgainWhenDone = true;
+        return;
+    }
+
+    ActiveJobFolder *link = linkForFolder(folderName);
+    if (link && link->fileChangedTimestamp.isValid()
+            && link->fileChangedTimestamp == reading.fileChangedTimestamp) {
+        return; // Job Crush already has this version of the file
+    }
+
+    for (const QString &problemSentence : reading.readResult.problemSentences) {
+        reportProblem(folderName, problemSentence);
+    }
+    if (!reading.readResult.hasWhatTheBoardNeeds) {
+        return; // read again once it is fixed, because its time will change
+    }
+
+    if (link) {
+        followChangedFile(*link, reading.readResult.quest, reading.fileChangedTimestamp,
+                          folderName);
+        ++jobsChangedThisLook;
+    } else if (putNewFolderOnTheBoard(folderName, reading.readResult.quest,
+                                      reading.fileChangedTimestamp)) {
+        ++jobsAddedThisLook;
+    }
+}
+
+// --- Step 3: every card gets a job folder, a slice at a time ------------------
+
+void ActiveJobsFolder::makeSomeJobFolders()
+{
+    const bool everyCardHandled = writeBoardChangesToFolders(millisecondsOfWorkPerSlice);
+    setFolderWorkProgress(FolderWorkStep::MakingJobFolders, folderWorkStepWords,
+                          qMax(0, cardsWithNoFolderAtStart - cardsWithNoJobFolder()),
+                          cardsWithNoFolderAtStart);
+    if (!everyCardHandled) {
+        QTimer::singleShot(0, this, &ActiveJobsFolder::makeSomeJobFolders);
+        return;
+    }
+    finishFolderWork();
+}
+
+int ActiveJobsFolder::cardsWithNoJobFolder() const
+{
+    int cardCount = 0;
+    for (const TargetedJob &targetedJob : board.everyTargetedJob()) {
+        if (!linkForCard(targetedJob.campaign.jobApplicationId)) {
+            ++cardCount;
+        }
+    }
+    return cardCount;
+}
+
+void ActiveJobsFolder::finishFolderWork()
+{
+    watchThesePaths(pendingLook.pathsToWatch);
+
+    problemSentences = problemsThisLook;
 
     // The folders with a problem, counted once each however many problems
     // they have. Each sentence starts with "folder name: ", so the name is the
@@ -373,24 +529,77 @@ void ActiveJobsFolder::lookAtEveryJobFolder()
         }
     }
 
-    QStringList sentenceParts;
-    sentenceParts.append(jobFoldersSeen == 1
-                             ? QStringLiteral("1 job folder.")
-                             : QStringLiteral("%1 job folders.").arg(jobFoldersSeen));
-    if (jobsAdded > 0) {
-        sentenceParts.append(QStringLiteral("%1 new on your board.").arg(jobsAdded));
+    if (pendingLook.activeJobsFolderExists) {
+        QStringList sentenceParts;
+        sentenceParts.append(jobFoldersSeen == 1
+                                 ? QStringLiteral("1 job folder.")
+                                 : QStringLiteral("%1 job folders.").arg(jobFoldersSeen));
+        if (jobsAddedThisLook > 0) {
+            sentenceParts.append(QStringLiteral("%1 new on your board.").arg(jobsAddedThisLook));
+        }
+        if (jobsChangedThisLook > 0) {
+            sentenceParts.append(QStringLiteral("%1 updated from their files.")
+                                     .arg(jobsChangedThisLook));
+        }
+        if (questFilesWrittenAgainThisLook > 0) {
+            sentenceParts.append(questFilesWrittenAgainThisLook == 1
+                ? QStringLiteral("1 JobQuest.txt was missing, so Job Crush wrote it again "
+                                 "from its card.")
+                : QStringLiteral("%1 JobQuest.txt files were missing, so Job Crush wrote "
+                                 "them again from their cards.")
+                      .arg(questFilesWrittenAgainThisLook));
+        }
+        if (!foldersWithAProblem.isEmpty()) {
+            sentenceParts.append(foldersWithAProblem.count() == 1
+                                     ? QStringLiteral("1 needs a fix, shown below.")
+                                     : QStringLiteral("%1 need a fix, shown below.")
+                                           .arg(foldersWithAProblem.count()));
+        }
+        lastLookSentence = sentenceParts.join(QLatin1Char(' '));
     }
-    if (jobsChanged > 0) {
-        sentenceParts.append(QStringLiteral("%1 updated from their files.").arg(jobsChanged));
-    }
-    if (!foldersWithAProblem.isEmpty()) {
-        sentenceParts.append(foldersWithAProblem.count() == 1
-                                 ? QStringLiteral("1 needs a fix, shown below.")
-                                 : QStringLiteral("%1 need a fix, shown below.")
-                                       .arg(foldersWithAProblem.count()));
-    }
-    lastLookSentence = sentenceParts.join(QLatin1Char(' '));
+
+    const JobFolderImportOutcome importOutcome = pendingLook.importOutcome;
+    pendingLook = JobFolderLookResult();
+
+    setFolderWorkProgress(FolderWorkStep::Idle, QString(), 0, 0);
     emit folderStatusChanged();
+    if (importOutcome.importWasAsked) {
+        emit importFinished(importSentenceFor(importOutcome), importOutcome.jobsCopied);
+    }
+    emit folderWorkFinished();
+
+    // A look was asked for while this one ran, or a file changed while it was
+    // read. The one-second wait gives the other program time to finish.
+    if (lookAgainWhenDone) {
+        lookAgainWhenDone = false;
+        waitForWritingToStop.start();
+    }
+}
+
+void ActiveJobsFolder::watchThesePaths(const QStringList &pathsToWatch)
+{
+    // Only the difference is changed. A path that is watched now and still
+    // wanted is left alone. Taking it off and putting it back would throw
+    // away a change Windows reported a moment ago and Job Crush has not
+    // handled yet.
+    //
+    // When a file is replaced, the watcher stops watching it on its own and
+    // reports a change. That change starts a look, and the look puts the
+    // file back on this list.
+    const QStringList watchedNow = diskWatcher.directories() + diskWatcher.files();
+    const QSet<QString> wantedPaths(pathsToWatch.cbegin(), pathsToWatch.cend());
+    const QSet<QString> watchedPaths(watchedNow.cbegin(), watchedNow.cend());
+
+    const QSet<QString> pathsToStopWatching = watchedPaths - wantedPaths;
+    const QSet<QString> pathsToStartWatching = wantedPaths - watchedPaths;
+    if (!pathsToStopWatching.isEmpty()) {
+        diskWatcher.removePaths(QStringList(pathsToStopWatching.cbegin(),
+                                            pathsToStopWatching.cend()));
+    }
+    if (!pathsToStartWatching.isEmpty()) {
+        diskWatcher.addPaths(QStringList(pathsToStartWatching.cbegin(),
+                                         pathsToStartWatching.cend()));
+    }
 }
 
 void ActiveJobsFolder::followChangedFile(ActiveJobFolder &link, const JobQuest &quest,
@@ -527,7 +736,7 @@ bool ActiveJobsFolder::putNewFolderOnTheBoard(const QString &folderName,
     // rather than putting the same job up twice.
     const DuplicateJobDetector duplicateDetector;
     qint64 jobPostingId = 0;
-    for (const JobPosting &knownPosting : postingRepository.loadAllJobPostings()) {
+    for (const JobPosting &knownPosting : std::as_const(postingsForThisLook())) {
         if (duplicateDetector.sameJob(knownPosting, postingFromFile)) {
             jobPostingId = knownPosting.jobPostingId;
             break;
@@ -537,7 +746,19 @@ bool ActiveJobsFolder::putNewFolderOnTheBoard(const QString &folderName,
     const qint64 cardAlreadyOnBoard =
         jobPostingId != 0 ? board.jobApplicationIdForPosting(jobPostingId) : 0;
     if (cardAlreadyOnBoard != 0) {
-        const ActiveJobFolder *otherLink = linkForCard(cardAlreadyOnBoard);
+        ActiveJobFolder *otherLink = linkForCard(cardAlreadyOnBoard);
+
+        // The card's folder is not there any more, and this new folder holds
+        // the same job. The user renamed the folder, or moved it out and back
+        // in under a new name. The card follows the folder to its new name,
+        // and the file is followed like any changed file.
+        if (otherLink
+                && !QDir(QDir(folderPath()).filePath(otherLink->folderName)).exists()) {
+            otherLink->folderName = folderName;
+            followChangedFile(*otherLink, quest, fileChangedTimestamp, folderName);
+            return true;
+        }
+
         if (otherLink) {
             reportProblem(folderName,
                           QStringLiteral("This is the same job as the folder \"%1\". Job "
@@ -582,6 +803,10 @@ bool ActiveJobsFolder::putNewFolderOnTheBoard(const QString &folderName,
             return false;
         }
         jobPostingId = postingFromFile.jobPostingId;
+        // Added to the list this look uses. Then a second folder for the same
+        // job, later in the same look, finds this posting and is reported as
+        // a copy instead of making a second card.
+        postingsForThisLook().append(postingFromFile);
     }
 
     // The column the file names. With no Status line, a job with an applied
@@ -645,78 +870,165 @@ bool ActiveJobsFolder::putNewFolderOnTheBoard(const QString &folderName,
 
 // --- Writing the folder -----------------------------------------------------
 
-void ActiveJobsFolder::writeBoardChangesToFolders()
+void ActiveJobsFolder::whenTheBoardChanges()
 {
-    if (!hasStarted || followingTheFiles) {
+    if (!hasStarted || isBusyWithFolders()) {
         return;
+    }
+    writeBoardChangesToFolders(-1);
+}
+
+bool ActiveJobsFolder::writeBoardChangesToFolders(qint64 timeLimitMilliseconds)
+{
+    if (!hasStarted) {
+        return true;
     }
     if (!QDir(folderPath()).exists()) {
-        return;
+        return true;
     }
 
+    QElapsedTimer writeTimer;
+    writeTimer.start();
+
     bool madeAnyFolder = false;
+    bool everyCardHandled = true;
     for (const TargetedJob &targetedJob : board.everyTargetedJob()) {
+        // The time is checked only after a card that needed work. Cards that
+        // need nothing cost almost nothing, so each call gets further than
+        // the one before, and the work always ends.
         ActiveJobFolder *link = linkForCard(targetedJob.campaign.jobApplicationId);
         if (!link) {
             makeJobFolderForCard(targetedJob);
             madeAnyFolder = true;
-            continue;
+        } else {
+            // A folder the user deleted is not made again.
+            const QDir jobFolder(QDir(folderPath()).filePath(link->folderName));
+            if (!jobFolder.exists()) {
+                continue;
+            }
+
+            const QString boardStageText =
+                pipelineStageToStorageText(targetedJob.campaign.pipelineStage);
+            const bool stageChanged = boardStageText != link->syncedStageText;
+            const bool appliedChanged = appliedDayOf(targetedJob.campaign.appliedTimestamp)
+                                        != appliedDayOf(link->syncedAppliedTimestamp);
+            const bool notesChanged = targetedJob.campaign.notesText != link->syncedNotesText;
+            if (!stageChanged && !appliedChanged && !notesChanged) {
+                continue;
+            }
+
+            const QString questFilePath = jobFolder.filePath(JobQuestFile::FileName);
+            const bool questFileExists = QFileInfo::exists(questFilePath);
+            bool fileWasRead = false;
+            const QString existingText = questFileExists
+                ? readWholeFile(questFilePath, fileWasRead)
+                : QString();
+
+            // The file is there but cannot be opened. Writing now would
+            // replace every line in it with the three lines the board knows,
+            // and lose the rest of what the user or an outside AI wrote. So
+            // nothing is written. The synced values stay as they were, so the
+            // next board change tries again.
+            if (questFileExists && !fileWasRead) {
+                qWarning().noquote() << QStringLiteral(
+                    "ActiveJobsFolder::writeBoardChangesToFolders: could not read \"%1\", so "
+                    "the card's change was not written into it").arg(questFilePath);
+                continue;
+            }
+
+            // Did the file change since Job Crush last looked? Then an outside
+            // AI has written something Job Crush has not read yet. The board's
+            // change is newer, so the three board lines are written, and every
+            // other line the AI wrote is kept and read on the next look.
+            const bool fileChangedSinceLastLook =
+                fileWasRead && link->fileChangedTimestamp != lastChangedTimeOf(questFilePath);
+
+            // If the file is missing, then the whole file is written from the
+            // card. Writing only the three board lines would leave a file with
+            // no company and no title.
+            const QString newText = questFileExists
+                ? JobQuestFile::questTextWithBoardChanges(
+                      existingText,
+                      JobQuestFile::statusWordFor(targetedJob.campaign.pipelineStage),
+                      JobQuestFile::appliedOnTextFor(targetedJob.campaign.appliedTimestamp),
+                      targetedJob.campaign.notesText)
+                : JobQuestFile::questTextFor(questForCard(targetedJob));
+
+            QDateTime fileChangedTimestamp;
+            if (!writeQuestFile(link->folderName, newText, fileChangedTimestamp)) {
+                continue;
+            }
+            link->syncedStageText = boardStageText;
+            link->syncedAppliedTimestamp = targetedJob.campaign.appliedTimestamp;
+            link->syncedNotesText = targetedJob.campaign.notesText;
+            // An empty time never matches the file's time, so the next look
+            // reads the file again and picks up the lines the outside AI wrote.
+            link->fileChangedTimestamp =
+                fileChangedSinceLastLook ? QDateTime() : fileChangedTimestamp;
+            if (!linkRepository.updateActiveJobFolder(*link)) {
+                qWarning().noquote() << QStringLiteral(
+                    "ActiveJobsFolder::writeBoardChangesToFolders: could not save the folder "
+                    "link for \"%1\" — %2").arg(link->folderName, linkRepository.lastErrorText());
+            }
         }
 
-        // A folder the user deleted is not made again.
-        const QDir jobFolder(QDir(folderPath()).filePath(link->folderName));
-        if (!jobFolder.exists()) {
-            continue;
-        }
-
-        const QString boardStageText =
-            pipelineStageToStorageText(targetedJob.campaign.pipelineStage);
-        const bool stageChanged = boardStageText != link->syncedStageText;
-        const bool appliedChanged = appliedDayOf(targetedJob.campaign.appliedTimestamp)
-                                    != appliedDayOf(link->syncedAppliedTimestamp);
-        const bool notesChanged = targetedJob.campaign.notesText != link->syncedNotesText;
-        if (!stageChanged && !appliedChanged && !notesChanged) {
-            continue;
-        }
-
-        const QString questFilePath = jobFolder.filePath(JobQuestFile::FileName);
-        bool fileWasRead = false;
-        const QString existingText = readWholeFile(questFilePath, fileWasRead);
-
-        // Did the file change since Job Crush last looked? Then an outside AI
-        // has written something Job Crush has not read yet. The board's change
-        // is newer, so the three board lines are written, and every other line
-        // the AI wrote is kept and read on the next look.
-        const bool fileChangedSinceLastLook =
-            fileWasRead && link->fileChangedTimestamp != lastChangedTimeOf(questFilePath);
-
-        const QString newText = JobQuestFile::questTextWithBoardChanges(
-            existingText,
-            JobQuestFile::statusWordFor(targetedJob.campaign.pipelineStage),
-            JobQuestFile::appliedOnTextFor(targetedJob.campaign.appliedTimestamp),
-            targetedJob.campaign.notesText);
-
-        QDateTime fileChangedTimestamp;
-        if (!writeQuestFile(link->folderName, newText, fileChangedTimestamp)) {
-            continue;
-        }
-        link->syncedStageText = boardStageText;
-        link->syncedAppliedTimestamp = targetedJob.campaign.appliedTimestamp;
-        link->syncedNotesText = targetedJob.campaign.notesText;
-        // An empty time never matches the file's time, so the next look reads
-        // the file again and picks up the lines the outside AI wrote.
-        link->fileChangedTimestamp =
-            fileChangedSinceLastLook ? QDateTime() : fileChangedTimestamp;
-        if (!linkRepository.updateActiveJobFolder(*link)) {
-            qWarning().noquote() << QStringLiteral(
-                "ActiveJobsFolder::writeBoardChangesToFolders: could not save the folder "
-                "link for \"%1\" — %2").arg(link->folderName, linkRepository.lastErrorText());
+        if (timeLimitMilliseconds >= 0 && writeTimer.elapsed() >= timeLimitMilliseconds) {
+            everyCardHandled = false;
+            break;
         }
     }
 
-    if (madeAnyFolder) {
+    // During the folder work, finishFolderWork tells the Settings page once
+    // at the end.
+    if (madeAnyFolder && !isBusyWithFolders()) {
         emit folderStatusChanged();
     }
+    return everyCardHandled;
+}
+
+JobQuest ActiveJobsFolder::questForCard(const TargetedJob &targetedJob)
+{
+    JobQuest quest;
+    quest.questCreatedBy = ScoutSourceText::displayNameFor(targetedJob.posting.scoutSource);
+    quest.companyName = targetedJob.posting.companyName;
+    quest.positionTitle = targetedJob.posting.positionTitle;
+    quest.postingLink = targetedJob.posting.sourceUrl;
+    quest.foundOn = targetedJob.posting.postingSource;
+    quest.statusText = JobQuestFile::statusWordFor(targetedJob.campaign.pipelineStage);
+    quest.appliedOnText = JobQuestFile::appliedOnTextFor(targetedJob.campaign.appliedTimestamp);
+    quest.payText = targetedJob.posting.salaryText;
+    quest.whereText = targetedJob.posting.locationText;
+    quest.notesText = targetedJob.campaign.notesText;
+    return quest;
+}
+
+bool ActiveJobsFolder::writeMissingQuestFileFromCard(const QString &folderName)
+{
+    ActiveJobFolder *link = linkForFolder(folderName);
+    if (!link) {
+        return false;
+    }
+    for (const TargetedJob &targetedJob : board.everyTargetedJob()) {
+        if (targetedJob.campaign.jobApplicationId != link->jobApplicationId) {
+            continue;
+        }
+        QDateTime fileChangedTimestamp;
+        if (!writeQuestFile(link->folderName, JobQuestFile::questTextFor(questForCard(targetedJob)),
+                            fileChangedTimestamp)) {
+            return false;
+        }
+        link->fileChangedTimestamp = fileChangedTimestamp;
+        link->syncedStageText = pipelineStageToStorageText(targetedJob.campaign.pipelineStage);
+        link->syncedAppliedTimestamp = targetedJob.campaign.appliedTimestamp;
+        link->syncedNotesText = targetedJob.campaign.notesText;
+        if (!linkRepository.updateActiveJobFolder(*link)) {
+            qWarning().noquote() << QStringLiteral(
+                "ActiveJobsFolder::writeMissingQuestFileFromCard: could not save the folder "
+                "link for \"%1\" — %2").arg(folderName, linkRepository.lastErrorText());
+        }
+        return true;
+    }
+    return false; // the card was taken off the board
 }
 
 void ActiveJobsFolder::makeJobFolderForCard(const TargetedJob &targetedJob)
@@ -731,20 +1043,9 @@ void ActiveJobsFolder::makeJobFolderForCard(const TargetedJob &targetedJob)
         return;
     }
 
-    JobQuest quest;
-    quest.questCreatedBy = ScoutSourceText::displayNameFor(targetedJob.posting.scoutSource);
-    quest.companyName = targetedJob.posting.companyName;
-    quest.positionTitle = targetedJob.posting.positionTitle;
-    quest.postingLink = targetedJob.posting.sourceUrl;
-    quest.foundOn = targetedJob.posting.postingSource;
-    quest.statusText = JobQuestFile::statusWordFor(targetedJob.campaign.pipelineStage);
-    quest.appliedOnText = JobQuestFile::appliedOnTextFor(targetedJob.campaign.appliedTimestamp);
-    quest.payText = targetedJob.posting.salaryText;
-    quest.whereText = targetedJob.posting.locationText;
-    quest.notesText = targetedJob.campaign.notesText;
-
     QDateTime fileChangedTimestamp;
-    if (!writeQuestFile(folderName, JobQuestFile::questTextFor(quest), fileChangedTimestamp)) {
+    if (!writeQuestFile(folderName, JobQuestFile::questTextFor(questForCard(targetedJob)),
+                        fileChangedTimestamp)) {
         return;
     }
 
@@ -768,55 +1069,24 @@ void ActiveJobsFolder::makeJobFolderForCard(const TargetedJob &targetedJob)
 bool ActiveJobsFolder::writeQuestFile(const QString &folderName, const QString &fileText,
                                       QDateTime &fileChangedTimestamp)
 {
-    const QString questFilePath =
-        QDir(QDir(folderPath()).filePath(folderName)).filePath(JobQuestFile::FileName);
-
-    // QSaveFile writes beside the file and swaps it in at the end, so an AI
-    // reading at the same moment never sees half a file.
-    QSaveFile questFile(questFilePath);
-    if (!questFile.open(QIODevice::WriteOnly)
-            || questFile.write(fileText.toUtf8()) < 0
-            || !questFile.commit()) {
-        qWarning().noquote() << QStringLiteral(
-            "ActiveJobsFolder::writeQuestFile: could not write \"%1\" — %2")
-                .arg(questFilePath, questFile.errorString());
-        return false;
-    }
-    fileChangedTimestamp = lastChangedTimeOf(questFilePath);
-    return true;
-}
-
-void ActiveJobsFolder::watchEveryJobFolder()
-{
-    // The watch list is rebuilt from scratch each time. Folders come and go,
-    // and a stale path on the list would never report anything.
-    //
-    // Three kinds of path are watched: the Active Jobs folder itself, so a new
-    // job folder is seen; each job folder, so a new JobQuest.txt is seen; and
-    // each JobQuest.txt, so an edit to it is seen.
-    const QStringList watchedNow = diskWatcher.directories() + diskWatcher.files();
-    if (!watchedNow.isEmpty()) {
-        diskWatcher.removePaths(watchedNow);
-    }
-
-    QStringList pathsToWatch;
-    const QDir activeJobsFolder(folderPath());
-    pathsToWatch.append(activeJobsFolder.absolutePath());
-    for (const QString &folderName :
-         activeJobsFolder.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
-        const QDir jobFolder(activeJobsFolder.filePath(folderName));
-        pathsToWatch.append(jobFolder.absolutePath());
-        if (jobFolder.exists(JobQuestFile::FileName)) {
-            pathsToWatch.append(jobFolder.filePath(JobQuestFile::FileName));
-        }
-    }
-    diskWatcher.addPaths(pathsToWatch);
+    return JobFolderReader::writeQuestFile(QDir(folderPath()).filePath(folderName), fileText,
+                                           fileChangedTimestamp);
 }
 
 // --- Importing --------------------------------------------------------------
 
 bool ActiveJobsFolder::importJobFolders(const QString &chosenFolderPath, QString &reasonText)
 {
+    if (!hasStarted) {
+        reasonText = QStringLiteral("Job Crush is still starting up. Try again in a moment.");
+        return false;
+    }
+    if (isBusyWithFolders()) {
+        reasonText = QStringLiteral("Job Crush is still working through your job "
+                                    "folders. Wait for the bar to finish, then import "
+                                    "again.");
+        return false;
+    }
     const QDir chosenFolder(QDir::cleanPath(chosenFolderPath));
     if (!chosenFolder.exists()) {
         reasonText = QStringLiteral("That folder is not there any more. Pick it again.");
@@ -829,99 +1099,49 @@ bool ActiveJobsFolder::importJobFolders(const QString &chosenFolderPath, QString
         return false;
     }
 
-    // The folder picked may be one job, or a folder of jobs. Only the folders
-    // directly inside it are looked at. Deeper folders are left alone, so a
-    // folder of jobs not yet sent, kept inside it, is never read.
-    QList<QDir> jobFolders;
-    if (isJobFolder(chosenFolder)) {
-        jobFolders.append(chosenFolder);
-    } else {
-        for (const QString &folderName :
-             chosenFolder.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name)) {
-            const QDir candidate(chosenFolder.filePath(folderName));
-            if (isJobFolder(candidate)) {
-                jobFolders.append(candidate);
-            }
-        }
+    startFolderWork(chosenFolder.absolutePath());
+    reasonText = QStringLiteral("Job Crush is copying the job folders in now. The bar "
+                                "above shows how far along it is.");
+    return true;
+}
+
+QString ActiveJobsFolder::importSentenceFor(const JobFolderImportOutcome &importOutcome)
+{
+    if (!importOutcome.refusalSentence.isEmpty()) {
+        return importOutcome.refusalSentence;
     }
-    if (jobFolders.isEmpty()) {
-        reasonText = QStringLiteral(
-            "No job folders in there. A job folder holds a JobQuest.txt or a HOW TO "
-            "APPLY.txt. Pick the folder that holds the job folders.");
-        return false;
-    }
-
-    if (!QDir().mkpath(activeJobsPath)) {
-        // Each copy below then fails and is named in reasonText.
-        qWarning().noquote() << QStringLiteral(
-            "ActiveJobsFolder::importJobFolders: could not make the Active Jobs folder "
-            "\"%1\" — mkpath failed").arg(activeJobsPath);
-    }
-    int jobsCopied = 0;
-    int jobsAlreadyThere = 0;
-    QStringList jobsThatFailed;
-
-    for (const QDir &sourceFolder : jobFolders) {
-        const QString folderName = folderNameWindowsAccepts(sourceFolder.dirName());
-        if (QDir(activeJobsPath).exists(folderName)) {
-            ++jobsAlreadyThere;
-            continue;
-        }
-
-        // Read the older layout before copying. A copy is a new folder, and
-        // its date would be today, not the day the application was sent.
-        JobQuest olderQuest;
-        const bool isOlder = OlderJobFolderReader::isOlderJobFolder(sourceFolder);
-        if (isOlder) {
-            QString problemSentence;
-            if (!OlderJobFolderReader::readOlderJobFolder(sourceFolder, olderQuest,
-                                                          problemSentence)) {
-                jobsThatFailed.append(QStringLiteral("%1: %2")
-                                          .arg(sourceFolder.dirName(), problemSentence));
-                continue;
-            }
-        }
-
-        const QString targetPath = QDir(activeJobsPath).filePath(folderName);
-        if (!copyFolder(sourceFolder.absolutePath(), targetPath)) {
-            jobsThatFailed.append(QStringLiteral("%1: Job Crush could not copy it.")
-                                      .arg(sourceFolder.dirName()));
-            continue;
-        }
-        if (isOlder) {
-            // The time is not needed: the look below reads the new file anyway.
-            // writeQuestFile logs a failed write itself.
-            QDateTime ignoredTimestamp;
-            writeQuestFile(folderName, JobQuestFile::questTextFor(olderQuest),
-                           ignoredTimestamp);
-        }
-        ++jobsCopied;
-    }
-
-    lookAtEveryJobFolder();
-
     QStringList sentenceParts;
-    sentenceParts.append(QStringLiteral("Brought in %1 jobs.").arg(jobsCopied));
-    if (jobsAlreadyThere > 0) {
+    sentenceParts.append(importOutcome.jobsCopied == 1
+                             ? QStringLiteral("Brought in 1 job.")
+                             : QStringLiteral("Brought in %1 jobs.").arg(importOutcome.jobsCopied));
+    if (importOutcome.jobsAlreadyThere > 0) {
         sentenceParts.append(QStringLiteral("%1 were already in your Active Jobs folder, "
                                             "so they were left alone.")
-                                 .arg(jobsAlreadyThere));
+                                 .arg(importOutcome.jobsAlreadyThere));
     }
-    if (!jobsThatFailed.isEmpty()) {
+    if (!importOutcome.jobsThatFailed.isEmpty()) {
         sentenceParts.append(QStringLiteral("%1 could not be brought in: %2")
-                                 .arg(jobsThatFailed.count())
-                                 .arg(jobsThatFailed.join(QStringLiteral(" "))));
+                                 .arg(importOutcome.jobsThatFailed.count())
+                                 .arg(importOutcome.jobsThatFailed.join(QStringLiteral(" "))));
     }
     sentenceParts.append(QStringLiteral("The original folders were not changed."));
-    reasonText = sentenceParts.join(QLatin1Char(' '));
-    return jobsCopied > 0;
+    return sentenceParts.join(QLatin1Char(' '));
+}
+
+QList<JobPosting> &ActiveJobsFolder::postingsForThisLook()
+{
+    if (!postingsLoadedThisLook) {
+        postingsKnownThisLook = postingRepository.loadAllJobPostings();
+        postingsLoadedThisLook = true;
+    }
+    return postingsKnownThisLook;
 }
 
 // --- Small helpers ----------------------------------------------------------
 
 QString ActiveJobsFolder::uniqueFolderNameFor(const QString &wantedName) const
 {
-    const QString cleanName = folderNameWindowsAccepts(wantedName);
+    const QString cleanName = JobFolderReader::folderNameWindowsAccepts(wantedName);
     const QDir activeJobsFolder(folderPath());
     if (!activeJobsFolder.exists(cleanName)) {
         return cleanName;
@@ -968,5 +1188,5 @@ const ActiveJobFolder *ActiveJobsFolder::linkForCard(qint64 jobApplicationId) co
 
 void ActiveJobsFolder::reportProblem(const QString &folderName, const QString &problemSentence)
 {
-    problemSentences.append(QStringLiteral("%1: %2").arg(folderName, problemSentence));
+    problemsThisLook.append(QStringLiteral("%1: %2").arg(folderName, problemSentence));
 }

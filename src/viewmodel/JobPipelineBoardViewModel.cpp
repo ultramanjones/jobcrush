@@ -285,10 +285,12 @@ QString JobPipelineBoardViewModel::lastActionText() const
 
 void JobPipelineBoardViewModel::workOutWhichJobsCannotBeChecked()
 {
-    jobsThatCannotBeChecked.clear();
+    uncheckableJobSentences.clear();
     for (const TargetedJob &targetedJob : board.everyTargetedJob()) {
-        jobsThatCannotBeChecked.insert(targetedJob.posting.jobPostingId,
-                                       !postingChecker.canCheckThisJob(targetedJob));
+        const QString whyNot = postingChecker.whyThisJobCannotBeChecked(targetedJob);
+        if (!whyNot.isEmpty()) {
+            uncheckableJobSentences.insert(targetedJob.posting.jobPostingId, whyNot);
+        }
     }
 }
 
@@ -420,8 +422,10 @@ QVariantList JobPipelineBoardViewModel::cardsInStage(const QString &stageName) c
         // or to a whole job board instead of one job cannot be checked at
         // all. Say so on the card. Without this line that card looks exactly
         // like a card that was checked and found still listed.
-        card.insert(QStringLiteral("cannotBeChecked"),
-                    jobsThatCannotBeChecked.value(targetedJob.posting.jobPostingId, false));
+        const QString whyNot =
+            uncheckableJobSentences.value(targetedJob.posting.jobPostingId);
+        card.insert(QStringLiteral("cannotBeChecked"), !whyNot.isEmpty());
+        card.insert(QStringLiteral("cannotBeCheckedText"), whyNot);
 
         // The user checked the job themselves and said it is still open.
         const QDateTime userSaysOpenSince = targetedJob.posting.userSaysStillOpenTimestamp;

@@ -75,6 +75,8 @@ add_job_crush_test(tst_ActiveJobsFolder
     ${CMAKE_SOURCE_DIR}/src/logic/pipelines/TypedDateReader.cpp
     ${CMAKE_SOURCE_DIR}/src/logic/activejobs/JobQuestFile.cpp
     ${CMAKE_SOURCE_DIR}/src/logic/activejobs/OlderJobFolderReader.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/activejobs/JobFolderReader.h
+    ${CMAKE_SOURCE_DIR}/src/logic/activejobs/JobFolderReader.cpp
     ${CMAKE_SOURCE_DIR}/src/logic/activejobs/ActiveJobsFolder.h
     ${CMAKE_SOURCE_DIR}/src/logic/activejobs/ActiveJobsFolder.cpp
     ${CMAKE_SOURCE_DIR}/src/logic/aiapps/AiAppRequests.cpp

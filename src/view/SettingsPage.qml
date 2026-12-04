@@ -941,6 +941,8 @@ Rectangle {
                         width: moveActiveJobsLabel.implicitWidth + 28
                         height: 36
                         radius: 8
+                        // Off while Job Crush works through the job folders.
+                        opacity: moveActiveJobsMouseArea.enabled ? 1.0 : 0.45
                         color: "transparent"
                         border.width: 1
                         border.color: moveActiveJobsMouseArea.containsMouse
@@ -958,6 +960,7 @@ Rectangle {
                         MouseArea {
                             id: moveActiveJobsMouseArea
                             anchors.fill: parent
+                            enabled: !settingsPage.activeJobsFolderViewModel.isWorkingOnFolders
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: activeJobsFolderPicker.open()
@@ -981,6 +984,75 @@ Rectangle {
                     color: JobCrushTheme.primaryTextColor
                     font.pixelSize: JobCrushTheme.smallFontSize
                     wrapMode: Text.Wrap
+                }
+
+                // ---- Folder work in progress ----
+                // Shows while Job Crush copies, reads or writes job folders.
+                // The sentence names the step and the count. The bar fills as
+                // the count goes up. When the step does not know its count
+                // yet, a short block slides back and forth instead.
+                Column {
+                    width: parent.width
+                    spacing: 6
+                    visible: settingsPage.activeJobsFolderViewModel.isWorkingOnFolders
+
+                    Text {
+                        width: parent.width
+                        text: settingsPage.activeJobsFolderViewModel.folderWorkText
+                        color: JobCrushTheme.primaryTextColor
+                        font.pixelSize: JobCrushTheme.smallFontSize
+                        wrapMode: Text.Wrap
+                    }
+
+                    Rectangle {
+                        id: folderWorkTrack
+                        width: Math.min(parent.width, 420)
+                        height: 8
+                        radius: 4
+                        color: JobCrushTheme.panelBackgroundColor
+                        border.width: 1
+                        border.color: JobCrushTheme.hairlineBorderColor
+                        clip: true
+
+                        readonly property real workFraction:
+                            settingsPage.activeJobsFolderViewModel.folderWorkFraction
+
+                        // The filled part, when the count is known.
+                        Rectangle {
+                            visible: folderWorkTrack.workFraction >= 0
+                            width: folderWorkTrack.width
+                                   * Math.max(0, Math.min(1, folderWorkTrack.workFraction))
+                            height: parent.height
+                            radius: parent.radius
+                            color: JobCrushTheme.accentColor
+                        }
+
+                        // The sliding block, when the count is not known yet.
+                        Rectangle {
+                            id: folderWorkSlidingBlock
+                            visible: folderWorkTrack.workFraction < 0
+                            width: folderWorkTrack.width / 4
+                            height: parent.height
+                            radius: parent.radius
+                            color: JobCrushTheme.accentColor
+
+                            SequentialAnimation on x {
+                                running: folderWorkSlidingBlock.visible
+                                         && folderWorkSlidingBlock.parent.visible
+                                loops: Animation.Infinite
+                                NumberAnimation {
+                                    from: 0
+                                    to: folderWorkTrack.width - folderWorkSlidingBlock.width
+                                    duration: 900
+                                }
+                                NumberAnimation {
+                                    from: folderWorkTrack.width - folderWorkSlidingBlock.width
+                                    to: 0
+                                    duration: 900
+                                }
+                            }
+                        }
+                    }
                 }
 
                 // ---- Job folders that need a fix ----
@@ -1044,6 +1116,8 @@ Rectangle {
                     width: importJobFoldersLabel.implicitWidth + 28
                     height: 36
                     radius: 8
+                    // Off while Job Crush works through the job folders.
+                    opacity: importJobFoldersMouseArea.enabled ? 1.0 : 0.45
                     color: importJobFoldersMouseArea.containsMouse
                         ? Qt.lighter(JobCrushTheme.accentColor, 1.12)
                         : JobCrushTheme.accentColor
@@ -1060,6 +1134,7 @@ Rectangle {
                     MouseArea {
                         id: importJobFoldersMouseArea
                         anchors.fill: parent
+                        enabled: !settingsPage.activeJobsFolderViewModel.isWorkingOnFolders
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: importJobFoldersPicker.open()

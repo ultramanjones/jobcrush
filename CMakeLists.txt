@@ -192,6 +192,8 @@ qt_add_executable(jobcrush
     src/logic/activejobs/OlderJobFolderReader.h
     src/logic/activejobs/OlderJobFolderReader.cpp
     src/logic/activejobs/AiBuddyInstructions.h
+    src/logic/activejobs/JobFolderReader.h
+    src/logic/activejobs/JobFolderReader.cpp
     src/logic/activejobs/ActiveJobsFolder.h
     src/logic/activejobs/ActiveJobsFolder.cpp
     src/logic/aiapps/AiAppTools.h

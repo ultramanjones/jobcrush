@@ -28,9 +28,10 @@ struct TargetedJob;
 // is itself two answers that agree (see PostingGoneConfirmer). If any link
 // says the job is still listed, it is still listed.
 //
-// Only links to Greenhouse, Lever, Ashby, SmartRecruiters, Workday and Taleo can be
-// checked. A job with none of these is counted as "no link Job Crush can
-// check" and left alone.
+// Only links to one job on Greenhouse, Lever, Ashby, SmartRecruiters, Workday
+// or Taleo can be checked. A job with none of these is left alone, and the
+// closing sentence counts those jobs by the site their link goes to, so the
+// user can see which sites Job Crush cannot read yet.
 //
 // A job the user marked "still open, I checked" is not checked. The user's
 // word wins.
@@ -61,6 +62,10 @@ public:
     // found still listed, and the user cannot tell them apart.
     bool canCheckThisJob(const TargetedJob &targetedJob) const;
 
+    // One sentence for the card saying why Job Crush cannot check this job,
+    // naming the site its link goes to. Empty when the job can be checked.
+    QString whyThisJobCannotBeChecked(const TargetedJob &targetedJob) const;
+
 signals:
     void checkStatusChanged();
 
@@ -68,6 +73,19 @@ private:
     // Every board link for one card that Job Crush can check, the job's own
     // link first. The same job is never listed twice.
     QList<AtsBoardIdentity> checkableLinksFor(const TargetedJob &targetedJob) const;
+
+    // The job's own link, or the first other place it was found when it has
+    // no link of its own. Empty when Job Crush has no link for it at all.
+    QString firstLinkFor(const TargetedJob &targetedJob) const;
+
+    // The site a link goes to, as its web address names it, for example
+    // "usajobs.gov". A leading "www." is left off. Empty when the text is not
+    // a web address.
+    static QString siteOfLink(const QString &link);
+
+    // One or two sentences about the jobs that could not be checked: how many
+    // go to each site Job Crush cannot read, and how many have no link.
+    QString uncheckableJobsSentence() const;
 
     // One link answered for one job.
     void recordLinkAnswer(qint64 jobPostingId, ListingAnswer listingAnswer);
@@ -108,6 +126,12 @@ private:
     int jobsStillGone = 0;
     int jobsThatCouldNotBeChecked = 0;
     int jobsWithNoReadableLink = 0;
+
+    // The jobs that could not be checked, split by why. A job with no link at
+    // all is counted in jobsWithNoLinkAtAll. Every other one is counted under
+    // the site its link goes to, such as "usajobs.gov".
+    int jobsWithNoLinkAtAll = 0;
+    QHash<QString, int> uncheckableJobsBySite;
     int jobsTheUserSaidAreOpen = 0;
     QString statusSentence;
 };

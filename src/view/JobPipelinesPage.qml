@@ -1011,15 +1011,15 @@ Rectangle {
                                         // Job Crush has no link for this job
                                         // that it can check. The user has to
                                         // check it themselves, so the card
-                                        // says so. Without this line the card
+                                        // says so and names the site the link
+                                        // goes to. Without this line the card
                                         // looks the same as a card that was
                                         // checked and found still listed.
                                         Text {
                                             width: parent.width
                                             visible: cardSlot.card.cannotBeChecked
                                                      && targetedJobCard.isOpen
-                                            text: "Job Crush can't check this one. The "
-                                                  + "link isn't to a job board it can read."
+                                            text: cardSlot.card.cannotBeCheckedText
                                             textFormat: Text.PlainText
                                             color: JobCrushTheme.mutedTextColor
                                             font.pixelSize: JobCrushTheme.smallFontSize

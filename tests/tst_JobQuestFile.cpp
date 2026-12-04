@@ -57,6 +57,22 @@ private slots:
         QCOMPARE(result.quest.payText, QStringLiteral("120k"));
     }
 
+    void acceptsTheNamesAnAiUsesForTheLink()
+    {
+        // A link under a name Job Crush did not know was kept as an unknown
+        // line, and the card got no link at all.
+        for (const QString &lineName : { QStringLiteral("Posting link"),
+                                         QStringLiteral("Posting URL"),
+                                         QStringLiteral("Job URL"),
+                                         QStringLiteral("Apply link"),
+                                         QStringLiteral("Application link") }) {
+            const JobQuestFile::ReadResult result = JobQuestFile::readQuestText(
+                QStringLiteral("Company: Acme\nTitle: Qt Dev\n%1: https://example.com/job\n")
+                    .arg(lineName));
+            QCOMPARE(result.quest.postingLink, QStringLiteral("https://example.com/job"));
+        }
+    }
+
     void notesRunOverSeveralLines()
     {
         const JobQuestFile::ReadResult result = JobQuestFile::readQuestText(QStringLiteral(

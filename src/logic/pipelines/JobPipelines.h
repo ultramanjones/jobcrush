@@ -58,6 +58,21 @@ public:
     // whenever something underneath has changed.
     void loadFromDatabase();
 
+    // Holding boardChanged.
+    //
+    // Five other objects redraw or recount every time boardChanged is sent.
+    // Putting 270 job folders on the board one at a time would send it 270
+    // times, and the window would stop answering while they all redraw.
+    //
+    // Between holdBoardChanged and releaseBoardChanged, the board still
+    // reloads after every change, so everyTargetedJob is always current. Only
+    // the signal waits. releaseBoardChanged sends it once if anything changed.
+    // Calls can nest: the signal waits until the last release. Always release
+    // before returning to the event loop, or the other objects show an old
+    // board.
+    void holdBoardChanged();
+    void releaseBoardChanged();
+
     // Every card, in board order (oldest crush first, so the board reads like
     // a history rather than reshuffling itself every time you look at it).
     QList<TargetedJob> everyTargetedJob() const;
@@ -175,4 +190,11 @@ private:
 
     // Every card, as loadFromDatabase last read them.
     QList<TargetedJob> loadedTargetedJobs;
+
+    // How many holdBoardChanged calls are not released yet. Zero means
+    // boardChanged is sent at once.
+    int boardChangedHoldCount = 0;
+
+    // True when the board changed while boardChanged was held.
+    bool boardChangedWhileHeld = false;
 };

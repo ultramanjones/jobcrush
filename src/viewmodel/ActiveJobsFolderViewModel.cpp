@@ -30,6 +30,15 @@ ActiveJobsFolderViewModel::ActiveJobsFolderViewModel(ActiveJobsFolder &activeJob
             this, &ActiveJobsFolderViewModel::folderPathChanged);
     connect(&activeJobs, &ActiveJobsFolder::folderStatusChanged,
             this, &ActiveJobsFolderViewModel::folderStatusChanged);
+    connect(&activeJobs, &ActiveJobsFolder::folderWorkProgressChanged,
+            this, &ActiveJobsFolderViewModel::folderWorkChanged);
+
+    // An import runs in the background. When it is done, its sentence
+    // replaces the one that said it started.
+    connect(&activeJobs, &ActiveJobsFolder::importFinished, this,
+            [this](const QString &reasonText, int /*jobsBroughtIn*/) {
+        setLastActionText(reasonText);
+    });
 }
 
 QString ActiveJobsFolderViewModel::folderPath() const
@@ -60,6 +69,33 @@ QString ActiveJobsFolderViewModel::lastActionText() const
 QString ActiveJobsFolderViewModel::aiBuddyInstructions() const
 {
     return activeJobs.instructionsForAnOutsideAi();
+}
+
+bool ActiveJobsFolderViewModel::isWorkingOnFolders() const
+{
+    return activeJobs.isBusyWithFolders();
+}
+
+QString ActiveJobsFolderViewModel::folderWorkText() const
+{
+    if (!activeJobs.isBusyWithFolders()) {
+        return QString();
+    }
+    if (activeJobs.folderWorkTotal() <= 0) {
+        return QStringLiteral("%1…").arg(activeJobs.folderWorkStepText());
+    }
+    return QStringLiteral("%1: %2 of %3.")
+        .arg(activeJobs.folderWorkStepText())
+        .arg(activeJobs.folderWorkDone())
+        .arg(activeJobs.folderWorkTotal());
+}
+
+double ActiveJobsFolderViewModel::folderWorkFraction() const
+{
+    if (!activeJobs.isBusyWithFolders() || activeJobs.folderWorkTotal() <= 0) {
+        return -1.0;
+    }
+    return double(activeJobs.folderWorkDone()) / double(activeJobs.folderWorkTotal());
 }
 
 void ActiveJobsFolderViewModel::openFolder() const

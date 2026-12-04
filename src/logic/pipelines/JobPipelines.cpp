@@ -3,6 +3,7 @@
 #include <QDebug>
 
 #include <QDateTime>
+#include <QHash>
 
 #include "../../model/JobApplicationRepository.h"
 #include "../../model/JobPostingRepository.h"
@@ -41,26 +42,55 @@ void JobPipelines::loadFromDatabase()
 {
     loadedTargetedJobs.clear();
 
+    // Every posting on the board, read in one query and kept by id. Reading
+    // them one card at a time would cost one query per card, and this runs
+    // after every change to the board.
+    QHash<qint64, JobPosting> boardPostingsById;
+    for (const JobPosting &posting : postingRepository.loadJobPostingsOnTheBoard()) {
+        boardPostingsById.insert(posting.jobPostingId, posting);
+    }
+
     for (const JobApplication &campaign : campaignRepository.loadAllJobApplications()) {
-        bool postingFound = false;
-        const JobPosting posting =
-            postingRepository.loadJobPostingById(campaign.jobPostingId, postingFound);
+        const auto postingFound = boardPostingsById.constFind(campaign.jobPostingId);
 
         // A campaign whose posting has vanished is a card with no job on it.
         // Skipping it keeps the board honest; it is not deleted, because the
         // row is evidence that something went wrong and deleting evidence
         // makes the next bug harder to find. The log line says which row it is.
-        if (!postingFound) {
+        if (postingFound == boardPostingsById.constEnd()) {
             qWarning().noquote() << QStringLiteral(
                 "JobPipelines::loadFromDatabase: no posting for job application %1 — job "
                 "posting %2 is missing, so the card is left off the board")
                     .arg(campaign.jobApplicationId).arg(campaign.jobPostingId);
             continue;
         }
-        loadedTargetedJobs.append({ campaign, posting });
+        loadedTargetedJobs.append({ campaign, postingFound.value() });
     }
 
+    if (boardChangedHoldCount > 0) {
+        boardChangedWhileHeld = true;
+        return;
+    }
     emit boardChanged();
+}
+
+void JobPipelines::holdBoardChanged()
+{
+    ++boardChangedHoldCount;
+}
+
+void JobPipelines::releaseBoardChanged()
+{
+    if (boardChangedHoldCount == 0) {
+        qWarning().noquote() << QStringLiteral(
+            "JobPipelines::releaseBoardChanged: called with no hold in place");
+        return;
+    }
+    --boardChangedHoldCount;
+    if (boardChangedHoldCount == 0 && boardChangedWhileHeld) {
+        boardChangedWhileHeld = false;
+        emit boardChanged();
+    }
 }
 
 QList<TargetedJob> JobPipelines::everyTargetedJob() const

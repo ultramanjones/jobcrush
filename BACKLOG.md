@@ -490,6 +490,51 @@ only if the free data services turn out not to be enough.
 
 Newest first. Each entry says what the feature does and what was never tested.
 
+**Loading a big Active Jobs folder no longer freezes the window** (2026-11-30).
+Importing 270 job folders used to lock the window until it was done. Three
+things caused it. Every new folder read every job posting in the database
+again. Every new card reloaded the board one query per card. Every new card
+made five other parts of the app redraw. In a test with 270 folders and 3,000
+postings, the old code froze for 23 seconds and redrew 270 times. Now the disk
+work runs on a background thread in a new class, JobFolderReader. The cards go
+on the board in short slices on the main thread, with one redraw per slice.
+The postings are read once per look. The same test now takes about 6 seconds,
+and the window never stops for more than a third of a second. Settings shows
+a bar and a count while it works: "Reading job folders: 120 of 270." The
+"Import a folder" and "Use a different folder" buttons are off until it is
+done.
+
+Fixed in the same pass:
+- A job folder whose JobQuest.txt went missing got a broken file the next
+  time its card moved: only the Status, Applied on and Notes lines, with no
+  company or title. Now the whole file is written again from the card. A look
+  at the folder does the same, and says so on the Settings page.
+- A JobQuest.txt that could not be opened, for example because another
+  program had it locked, was overwritten with those three lines. Every other
+  line in it was lost. Now Job Crush leaves the file alone and tries again on
+  the next change.
+- A renamed job folder was reported as "the same job as" its old name, which
+  no longer existed. Now the card follows the folder to its new name.
+- A file that changes while Job Crush reads it is read again, instead of
+  being half read.
+- JobQuest.txt now accepts "Posting link", "Posting URL", "Job URL", "Apply
+  link", "Apply URL" and "Application link" for the link. Before, a link under
+  any of those names was kept as an unknown line, and the card had no link.
+
+Checked: two folders for the same job make one card and one problem line. Two
+jobs at the same company make two cards. Ten new tests in tst_ActiveJobsFolder
+and one in tst_JobQuestFile. All 12 test programs pass on Qt 6.4. Not tested
+on Windows.
+
+**"Are these still open?" names the sites it cannot read** (2026-11-30). It
+used to say "118 jobs have no link Job Crush can check". Those jobs did have
+links. The links went to sites Job Crush cannot read. The message now counts
+them by site, for example "18 on usajobs.gov, 3 on linkedin.com", and says
+which hiring systems it can read. Jobs with no link at all are counted on
+their own. Each card names its own site too: "Job Crush can't check this one.
+Its link goes to usajobs.gov, and Job Crush can't read that site yet." Tested
+under Xvfb with made-up folders. Not tested against the real database.
+
 **Every ending of "look for this job elsewhere" says something** (2026-10-26).
 The button on a job card used to end five different ways and say nothing on
 three of them. Now every ending puts a sentence in the strip at the top of the
