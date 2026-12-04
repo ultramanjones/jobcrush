@@ -133,3 +133,9 @@ add_job_crush_test(tst_TaleoBoardSource
     ${CMAKE_SOURCE_DIR}/src/logic/jobscout/JobScoutReply.h
     ${CMAKE_SOURCE_DIR}/src/logic/jobscout/TaleoBoardSource.cpp
 )
+
+# Which AI provider a pasted key looks like it belongs to.
+add_job_crush_test(tst_AiKeyShape
+    tst_AiKeyShape.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/aibrain/AiKeyShape.h
+)
