@@ -127,6 +127,11 @@ public:
     bool beginManyChanges();
     bool finishManyChanges();
 
+    // Throws away every change since beginManyChanges and ends the
+    // transaction. Call it when finishManyChanges fails. Otherwise the
+    // transaction stays open, and the next beginManyChanges fails too.
+    bool cancelManyChanges();
+
 private:
     // Runs a query that is already prepared and has its values bound.
     // Returns true if the query ran. If it fails, this calls recordFailure

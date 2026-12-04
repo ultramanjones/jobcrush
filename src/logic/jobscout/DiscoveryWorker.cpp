@@ -77,6 +77,12 @@ void DiscoveryWorker::saveFindings(const QString &sourceStorageName,
         // written once per group, not once per job. If the transaction
         // cannot start, the loop still saves each job, one write per job.
         const bool savingAsOneBatch = workerJobPostingRepository->beginManyChanges();
+
+        // Counts for this group only. They are added to the totals only once
+        // the group is really on disk. A job inside a transaction is not
+        // saved until the COMMIT works.
+        int jobsSavedInBatch = 0;
+        int newJobsInBatch = 0;
         for (int jobIndex = batchStart; jobIndex < batchEnd; ++jobIndex) {
             JobPosting foundJobPosting = foundJobPostings.at(jobIndex);
             bool wasAlreadyKnown = false;
@@ -95,15 +101,25 @@ void DiscoveryWorker::saveFindings(const QString &sourceStorageName,
                 }
                 continue;
             }
-            ++saveOutcome.jobsSaved;
+            ++jobsSavedInBatch;
             if (!wasAlreadyKnown) {
-                ++saveOutcome.newJobs;
+                ++newJobsInBatch;
             }
         }
-        if (savingAsOneBatch && !workerJobPostingRepository->finishManyChanges()
-                && saveOutcome.firstRefusalReason.isEmpty()) {
-            saveOutcome.firstRefusalReason = workerJobPostingRepository->lastErrorText();
+
+        if (savingAsOneBatch && !workerJobPostingRepository->finishManyChanges()) {
+            // The COMMIT failed, so none of this group's jobs were saved.
+            // Count them as refused, not saved. Then roll the group back, so
+            // the transaction does not stay open and block the next group.
+            if (saveOutcome.firstRefusalReason.isEmpty()) {
+                saveOutcome.firstRefusalReason = workerJobPostingRepository->lastErrorText();
+            }
+            saveOutcome.jobsRefused += jobsSavedInBatch;
+            workerJobPostingRepository->cancelManyChanges();
+            continue;
         }
+        saveOutcome.jobsSaved += jobsSavedInBatch;
+        saveOutcome.newJobs += newJobsInBatch;
     }
 
     emit findingsSaved(sourceStorageName, saveOutcome);

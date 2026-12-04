@@ -469,3 +469,11 @@ bool JobPostingRepository::finishManyChanges()
     return runQuery(commitQuery, "finishManyChanges",
                     QStringLiteral("saving a batch of changes"));
 }
+
+bool JobPostingRepository::cancelManyChanges()
+{
+    QSqlQuery rollbackQuery(jobCrushDatabase.connection());
+    rollbackQuery.prepare(QStringLiteral("ROLLBACK"));
+    return runQuery(rollbackQuery, "cancelManyChanges",
+                    QStringLiteral("throwing away a batch of changes that did not save"));
+}

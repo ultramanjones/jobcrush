@@ -96,6 +96,48 @@ private slots:
         QCOMPARE(mainRepository.loadAllJobPostings().count(), 3);
     }
 
+    void aBatchThatFailsToCommitIsNotCountedAsSaved()
+    {
+        // Make every COMMIT fail. Each new job also adds a row that points at
+        // a parent row that does not exist. The check on that link waits
+        // until COMMIT, so the inserts work and the COMMIT fails.
+        QSqlQuery setupQuery(mainDatabase->connection());
+        QVERIFY(setupQuery.exec(QStringLiteral(
+            "CREATE TABLE testParent (id INTEGER PRIMARY KEY)")));
+        QVERIFY(setupQuery.exec(QStringLiteral(
+            "CREATE TABLE testChild (parentId INTEGER REFERENCES testParent(id) "
+            "DEFERRABLE INITIALLY DEFERRED)")));
+        QVERIFY(setupQuery.exec(QStringLiteral(
+            "CREATE TRIGGER failCommitTrigger AFTER INSERT ON jobPosting "
+            "BEGIN INSERT INTO testChild (parentId) VALUES (-1); END")));
+
+        QSignalSpy savedSpy(discoveryWorker.get(), &DiscoveryWorker::findingsSaved);
+        discoveryWorker->saveFindings(QStringLiteral("employerboards"),
+                                      { foundJob(QStringLiteral("1"), QStringLiteral("Qt Developer")),
+                                        foundJob(QStringLiteral("2"), QStringLiteral("C++ Engineer")) });
+        QCOMPARE(savedSpy.count(), 1);
+        const FindingsSaveOutcome failedOutcome =
+            savedSpy.at(0).at(1).value<FindingsSaveOutcome>();
+        QCOMPARE(failedOutcome.jobsSaved, 0);
+        QCOMPARE(failedOutcome.newJobs, 0);
+        QCOMPARE(failedOutcome.jobsRefused, 2);
+        QVERIFY(!failedOutcome.firstRefusalReason.isEmpty());
+
+        JobPostingRepository mainRepository(*mainDatabase);
+        QCOMPARE(mainRepository.loadAllJobPostings().count(), 0);
+
+        // The failed batch must not leave its transaction open. With the
+        // trigger gone, the next save works.
+        QVERIFY(setupQuery.exec(QStringLiteral("DROP TRIGGER failCommitTrigger")));
+        discoveryWorker->saveFindings(QStringLiteral("employerboards"),
+                                      { foundJob(QStringLiteral("1"), QStringLiteral("Qt Developer")) });
+        const FindingsSaveOutcome laterOutcome =
+            savedSpy.at(1).at(1).value<FindingsSaveOutcome>();
+        QCOMPARE(laterOutcome.jobsSaved, 1);
+        QCOMPARE(laterOutcome.newJobs, 1);
+        QCOMPARE(mainRepository.loadAllJobPostings().count(), 1);
+    }
+
     void savesMoreJobsThanOneBatchHolds()
     {
         QList<JobPosting> manyJobs;
