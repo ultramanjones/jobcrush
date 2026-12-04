@@ -147,6 +147,33 @@ private slots:
                     .isEmpty());
     }
 
+    void oneSharedWordIsNotTheSamePlace()
+    {
+        JobSearchProfile profile;
+        profile.addPreferredWorkLocation(QStringLiteral("New York"));
+        profile.addPreferredWorkLocation(QStringLiteral("Pittsburgh, PA"));
+        const ProspectScorer scorer(profile);
+
+        const auto placeFor = [&scorer](const QString &postingLocation) {
+            return scorer.matchedWorkLocationFor(
+                postingWith(QStringLiteral("x"), {}, postingLocation));
+        };
+
+        // "New" alone does not make New Jersey into New York.
+        QVERIFY(placeFor(QStringLiteral("Newark, New Jersey")).isEmpty());
+        // "PA" alone does not make Erie into Pittsburgh.
+        QVERIFY(placeFor(QStringLiteral("Erie, PA")).isEmpty());
+        // "York" alone does not make York, PA into New York.
+        QVERIFY(placeFor(QStringLiteral("York, PA")).isEmpty());
+
+        // The ways job sites write the same place still match.
+        QCOMPARE(placeFor(QStringLiteral("New York, NY")), QStringLiteral("New York"));
+        QCOMPARE(placeFor(QStringLiteral("Pittsburgh PA, USA")),
+                 QStringLiteral("Pittsburgh, PA"));
+        QCOMPARE(placeFor(QStringLiteral("Greater Pittsburgh Area")),
+                 QStringLiteral("Pittsburgh, PA"));
+    }
+
     void remoteAndPlacelessJobsAreAlwaysInsideTheSearchArea()
     {
         JobSearchProfile profile;

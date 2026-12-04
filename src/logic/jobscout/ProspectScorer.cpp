@@ -256,24 +256,45 @@ QString ProspectScorer::matchedWorkLocationFor(const JobPosting &jobPosting) con
 
     const QString loweredLocationText = jobPosting.locationText.toLower();
 
-    // A posting matches one of the user's places if any one useful word of
-    // that place appears in the posting's location text. So "Pittsburgh, PA"
-    // also matches "Erie, PA", because the word "pa" matches. The match is
-    // loose on purpose, because job sites write the same place many ways:
-    // "Pittsburgh, PA", "Pittsburgh PA, USA", "Greater Pittsburgh Area". This
-    // answer decides whether a job is hidden, so a loose match that shows a
-    // few extra jobs is better than a strict one that hides real ones.
+    // A posting matches one of the user's places when EVERY name word of
+    // that place is in the posting's location, as a whole word. One shared
+    // word is not enough: "New York" must not match "New Jersey".
+    //
+    // A two-letter word, like "PA" or "TX", is read as a state code. State
+    // codes are left out of the check when the place also has a name, so
+    // "Pittsburgh, PA" matches "Greater Pittsburgh Area", which has no "PA".
+    // It does not match "Erie, PA", because "Pittsburgh" is missing. A place
+    // that is only a state code, like "PA", must find that code as a whole
+    // word, so "PA" does not match "Palo Alto".
+    //
+    // This answer decides whether a job is hidden. Job sites write the same
+    // place many ways: "Pittsburgh, PA", "Pittsburgh PA, USA", "Greater
+    // Pittsburgh Area". Leaving out the state code keeps those matching.
     for (const QString &preferredLocation : preferredWorkLocations) {
-        for (const QString &locationWord : significantWordsOf(preferredLocation)) {
-            // Words of three letters or fewer are usually state codes ("PA",
-            // "TX"). They must match as whole words, or "PA" would match
-            // "Palo Alto" and "Panama".
-            const bool wordMatched = locationWord.length() <= 3
-                ? textContainsWholeTerm(loweredLocationText, locationWord)
-                : loweredLocationText.contains(locationWord);
-            if (wordMatched) {
-                return preferredLocation;
+        const QStringList placeWords = significantWordsOf(preferredLocation);
+        if (placeWords.isEmpty()) {
+            continue;
+        }
+
+        QStringList wordsThatMustMatch;
+        for (const QString &placeWord : placeWords) {
+            if (placeWord.length() != stateCodeLength) {
+                wordsThatMustMatch.append(placeWord);
             }
+        }
+        if (wordsThatMustMatch.isEmpty()) {
+            wordsThatMustMatch = placeWords; // the place is only a state code
+        }
+
+        bool everyWordMatched = true;
+        for (const QString &placeWord : wordsThatMustMatch) {
+            if (!textContainsWholeTerm(loweredLocationText, placeWord)) {
+                everyWordMatched = false;
+                break;
+            }
+        }
+        if (everyWordMatched) {
+            return preferredLocation;
         }
     }
     return QString();
