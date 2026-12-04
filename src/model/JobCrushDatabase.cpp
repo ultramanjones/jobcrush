@@ -201,8 +201,8 @@ bool JobCrushDatabase::createSchemaIfMissing()
 
         // One piece of one application packet (see StagedDocument.h).
         // There is no foreign key here, so deleting a campaign does not
-        // delete its packet. StagedDocumentRepository::removePacketForApplication
-        // does that, when it is called.
+        // delete its packet by itself.
+        // JobApplicationRepository::removeJobApplication deletes both.
         QStringLiteral(
             "CREATE TABLE IF NOT EXISTS stagedDocument ("
             "  stagedDocumentId    INTEGER PRIMARY KEY AUTOINCREMENT,"

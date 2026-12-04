@@ -157,3 +157,14 @@ add_job_crush_test(tst_TaskInstructionWriter
     tst_TaskInstructionWriter.cpp
     ${CMAKE_SOURCE_DIR}/src/logic/tasks/TaskInstructionWriter.cpp
 )
+
+# Saving and removing the user's campaigns. Uses its own database in a
+# temporary folder.
+add_job_crush_test(tst_JobApplicationRepository
+    tst_JobApplicationRepository.cpp
+    ${CMAKE_SOURCE_DIR}/src/model/JobCrushDatabase.cpp
+    ${CMAKE_SOURCE_DIR}/src/model/JobPostingRepository.cpp
+    ${CMAKE_SOURCE_DIR}/src/model/JobApplicationRepository.cpp
+    ${CMAKE_SOURCE_DIR}/src/model/StagedDocumentRepository.cpp
+)
+target_link_libraries(tst_JobApplicationRepository PRIVATE Qt6::Sql)
