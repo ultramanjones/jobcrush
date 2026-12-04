@@ -139,3 +139,9 @@ add_job_crush_test(tst_ResumeInsightParser
     tst_ResumeInsightParser.cpp
     ${CMAKE_SOURCE_DIR}/src/logic/prodocs/ResumeInsightParser.cpp
 )
+
+# Guessing what kind of document a dropped file is.
+add_job_crush_test(tst_DroppedFileClassifier
+    tst_DroppedFileClassifier.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/prodocs/DroppedFileClassifier.cpp
+)
