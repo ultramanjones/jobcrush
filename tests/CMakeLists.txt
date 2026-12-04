@@ -145,3 +145,9 @@ add_job_crush_test(tst_DroppedFileClassifier
     tst_DroppedFileClassifier.cpp
     ${CMAKE_SOURCE_DIR}/src/logic/prodocs/DroppedFileClassifier.cpp
 )
+
+# Reading the school and the first and last term out of a transcript.
+add_job_crush_test(tst_AcademicTranscriptReader
+    tst_AcademicTranscriptReader.cpp
+    ${CMAKE_SOURCE_DIR}/src/logic/prodocs/AcademicTranscriptReader.cpp
+)
