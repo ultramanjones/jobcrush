@@ -268,6 +268,18 @@ bool JobCrushDatabase::createSchemaIfMissing()
         return false;
     }
 
+    // --- Schema growth: when the user added a job a sweep found first ----
+    //
+    // Empty on every row that existed before this column did, and on every
+    // job that was never pasted in after a sweep. The Manual Add tab sorts by
+    // this time when it is set, and by discoveredTimestamp when it is empty.
+    // So old rows keep their old order.
+    if (!addColumnIfMissing(QStringLiteral("jobPosting"),
+                            QStringLiteral("handAddedTimestamp"),
+                            QStringLiteral("TEXT NOT NULL DEFAULT ''"))) {
+        return false;
+    }
+
     // --- Schema growth: the columns ProDocs added ------------------------
     if (!addColumnIfMissing(QStringLiteral("professionalDocument"),
                             QStringLiteral("storedFilePath"),

@@ -61,6 +61,10 @@ public:
     // with scoutSource "you". So this code changes the job's scoutSource
     // from "scout" to "you". If it did not, the job would not show on the
     // Manual Add tab.
+    //
+    // It also sets handAddedTimestamp to now, so the job is the top row on
+    // the Manual Add tab. discoveredTimestamp is not changed. It keeps the
+    // time the sweep found the job.
     bool markJobPostingAsHandAdded(qint64 jobPostingId);
 
     // Changes six fields on the row whose id is jobPosting.jobPostingId:
@@ -84,11 +88,12 @@ public:
 
     // Returns every job with scoutSource "you", which means the user added
     // it by hand. This list fills the Manual Add tab. It is sorted newest
-    // first by discoveredTimestamp, the time Job Crush first stored the job.
-    // It is not sorted by the date the employer posted the job. For a job
+    // first by the time the user added the job. It is not sorted by the date
+    // the employer posted the job. For a job
     // the user typed or pasted in, discoveredTimestamp is the time the user
     // added it. For a job a sweep found first and the user pasted in later,
-    // discoveredTimestamp is still the time of the sweep.
+    // discoveredTimestamp is still the time of the sweep, so the list uses
+    // handAddedTimestamp, the time the user pasted it in.
     QList<JobPosting> loadHandAddedJobPostings();
 
     // Saves the current time as the time the user pressed Remove on this job
