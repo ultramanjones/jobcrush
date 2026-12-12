@@ -1,5 +1,7 @@
 #include "BrainChatSession.h"
 
+#include "BrainChatNoticeText.h"
+
 #include <QDebug>
 
 #include "../aibrain/AiBrain.h"
@@ -91,8 +93,8 @@ void BrainChatSession::sendHumanMessage(const QString &messageText)
         humanMessage.messageText = trimmedMessageText;
         appendMessage(humanMessage);
         appendSystemNotice(QStringLiteral(
-            "No AI provider is configured yet. Add an API key in Settings and "
-            "this conversation picks up right where it left off."));
+            "No AI provider is configured yet. Open Settings and add an API key, "
+            "then send your message again."));
         return;
     }
 
@@ -114,8 +116,7 @@ void BrainChatSession::sendHumanMessage(const QString &messageText)
         // possible if a key was deleted in Settings mid-keystroke.
         transcriptMessages[brainMessageIndex].author = BrainChatMessage::Author::SystemNotice;
         transcriptMessages[brainMessageIndex].messageText =
-            QStringLiteral("The configured AI provider went away before the "
-                           "request could start. Check Settings.");
+            BrainChatNoticeText::providerWentAwayText();
         transcriptMessages[brainMessageIndex].isStillStreaming = false;
         emit messageUpdated(brainMessageIndex);
         return;
@@ -149,7 +150,8 @@ void BrainChatSession::sendHumanMessage(const QString &messageText)
         // bubble pretending something happened.
         transcriptMessages[brainMessageIndex].author = BrainChatMessage::Author::SystemNotice;
         transcriptMessages[brainMessageIndex].messageText =
-            QStringLiteral("Moonlight could not answer: %1").arg(humanReadableReason);
+            BrainChatNoticeText::answerFailedText(humanReadableReason,
+                                                  activeBrainReply->suggestedNextStep());
         transcriptMessages[brainMessageIndex].isStillStreaming = false;
         emit messageUpdated(brainMessageIndex);
         activeBrainReply->deleteLater();

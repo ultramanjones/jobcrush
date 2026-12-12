@@ -44,6 +44,7 @@ void AppPreferences::loadFromSettings()
     emit boardThemeNameChanged();
     emit defaultDownloadFormatChanged();
     emit exportFolderPathChanged();
+    emit moonlightTipsTurnedOnChanged();
 }
 
 QString AppPreferences::boardThemeName() const

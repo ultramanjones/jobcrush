@@ -1,4 +1,5 @@
 #include "ProspectScorer.h"
+#include "WorkPlaceReader.h"
 
 #include <QDateTime>
 #include <QRegularExpression>
@@ -21,7 +22,9 @@ const QStringList meaninglessTitleWords = {
 // something: a "Developer" job is different from a "Nurse" job. But if a
 // posting's title matches a target title ONLY on these words, the match is
 // weak, and scoreTitleMatch divides its points by 4. "JavaScript Developer"
-// is not a good match for "Qt Developer".
+// is not a good match for "Qt Developer". The points are not divided when
+// the posting matched every word of the target, as "Engineer, Software" does
+// for "Software Engineer".
 const QStringList genericRoleWords = {
     QStringLiteral("developer"),   QStringLiteral("engineer"),
     QStringLiteral("programmer"),  QStringLiteral("manager"),
@@ -171,8 +174,12 @@ int ProspectScorer::scoreTitleMatch(const QString &loweredPositionTitle,
                                  * matchedWordCount / targetWords.count();
 
                 // If every matched word is a common role word like
-                // "Developer", divide the points by 4.
-                if (matchedDistinctiveWordCount == 0) {
+                // "Developer", divide the points by 4. The one exception: the
+                // posting matched EVERY target word. Then "Engineer,
+                // Software" keeps its points for "Software Engineer", but
+                // "Sales Engineer" matched only "Engineer" and is cut.
+                const bool everyTargetWordMatched = matchedWordCount == targetWords.count();
+                if (matchedDistinctiveWordCount == 0 && !everyTargetWordMatched) {
                     thisTitleScore /= genericWordOnlyTitleDivisor;
                 }
             }
@@ -254,26 +261,11 @@ QString ProspectScorer::matchedWorkLocationFor(const JobPosting &jobPosting) con
         return QString();
     }
 
-    const QString loweredLocationText = jobPosting.locationText.toLower();
-
-    // A posting matches one of the user's places if any one useful word of
-    // that place appears in the posting's location text. So "Pittsburgh, PA"
-    // also matches "Erie, PA", because the word "pa" matches. The match is
-    // loose on purpose, because job sites write the same place many ways:
-    // "Pittsburgh, PA", "Pittsburgh PA, USA", "Greater Pittsburgh Area". This
-    // answer decides whether a job is hidden, so a loose match that shows a
-    // few extra jobs is better than a strict one that hides real ones.
+    // WorkPlaceReader decides what counts as the same place. See its header
+    // for the steps.
     for (const QString &preferredLocation : preferredWorkLocations) {
-        for (const QString &locationWord : significantWordsOf(preferredLocation)) {
-            // Words of three letters or fewer are usually state codes ("PA",
-            // "TX"). They must match as whole words, or "PA" would match
-            // "Palo Alto" and "Panama".
-            const bool wordMatched = locationWord.length() <= 3
-                ? textContainsWholeTerm(loweredLocationText, locationWord)
-                : loweredLocationText.contains(locationWord);
-            if (wordMatched) {
-                return preferredLocation;
-            }
+        if (WorkPlaceReader::jobIsInPlace(preferredLocation, jobPosting.locationText)) {
+            return preferredLocation;
         }
     }
     return QString();
@@ -344,11 +336,24 @@ int ProspectScorer::scoreSalaryFit(const QString &salaryText,
         }
     }
 
-    // Some job sites write pay in thousands, such as "120k". The code above
-    // reads that as 120, so multiply it by 1000.
+    // A largest figure under 1000 is not a yearly salary in whole dollars.
+    // It is one of two things:
+    //  - pay by the hour, such as "$45/hour" or "$40 - $45 per hour". The
+    //    text names the hour. A full-time year is 40 hours a week for 52
+    //    weeks, which is 2080 hours, so multiply by 2080.
+    //  - pay in thousands, such as "120k". Multiply by 1000.
+    // A figure of 1000 or more is yearly pay, even if the text says "hour"
+    // somewhere, as in "$90,000 per year, 40 hours per week".
+    static const QRegularExpression hourlyPayPattern(
+        QStringLiteral("\\b(hour|hours|hourly|hr|hrs)\\b"),
+        QRegularExpression::CaseInsensitiveOption);
     if (largestAdvertisedFigure > 0
             && largestAdvertisedFigure < smallestFigureReadAsWholeDollars) {
-        largestAdvertisedFigure *= 1000;
+        if (hourlyPayPattern.match(salaryText).hasMatch()) {
+            largestAdvertisedFigure *= fullTimeHoursPerYear;
+        } else {
+            largestAdvertisedFigure *= 1000;
+        }
     }
 
     if (largestAdvertisedFigure >= minimumSalary) {

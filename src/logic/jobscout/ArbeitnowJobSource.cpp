@@ -1,4 +1,5 @@
 #include "ArbeitnowJobSource.h"
+#include "JobSiteFailureText.h"
 
 #include <QDebug>
 #include <QJsonArray>
@@ -97,10 +98,9 @@ JobScoutReply *ArbeitnowJobSource::searchForJobs(const JobSearchProfile &searchP
         if (networkReply->error() != QNetworkReply::NoError) {
             scoutReply->markFailed(
                 httpStatusCode > 0
-                    ? QStringLiteral("%1 refused the request (HTTP %2)")
-                          .arg(QStringLiteral("Arbeitnow")).arg(httpStatusCode)
-                    : QStringLiteral("couldn't reach %1 — %2")
-                          .arg(QStringLiteral("Arbeitnow"), networkReply->errorString()));
+                    ? JobSiteFailureText::refusedRequest(QStringLiteral("Arbeitnow"), httpStatusCode)
+                    : JobSiteFailureText::couldNotReach(QStringLiteral("Arbeitnow"),
+                                                        networkReply->errorString()));
             return;
         }
 
@@ -112,7 +112,7 @@ JobScoutReply *ArbeitnowJobSource::searchForJobs(const JobSearchProfile &searchP
             // JSON was expected. Say so plainly instead of showing a parser
             // complaint nobody outside this file can act on.
             scoutReply->markFailed(
-                QStringLiteral("Arbeitnow answered with a web page instead of job data")
+                JobSiteFailureText::answeredWithWebPage(QStringLiteral("Arbeitnow"))
                 + responseDiagnosticTail(httpStatusCode, responseBody));
             return;
         }
@@ -124,7 +124,7 @@ JobScoutReply *ArbeitnowJobSource::searchForJobs(const JobSearchProfile &searchP
         // and the only way to tell WHY is to describe what did arrive.
         if (jobsArray.isEmpty()) {
             scoutReply->markFailed(
-                QStringLiteral("Arbeitnow sent valid data with no jobs in it")
+                JobSiteFailureText::sentNoJobs(QStringLiteral("Arbeitnow"))
                 + responseDiagnosticTail(httpStatusCode, responseBody));
             return;
         }

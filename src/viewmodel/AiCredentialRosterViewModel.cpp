@@ -5,6 +5,8 @@
 #include <QUrl>
 
 #include "../logic/aibrain/AiCredentialRoster.h"
+#include "../logic/aibrain/AiKeyShape.h"
+#include "../logic/PlainEnglish.h"
 
 namespace {
 
@@ -88,6 +90,17 @@ int AiCredentialRosterViewModel::rosterRevision() const
     return rosterChangeCounter;
 }
 
+QStringList AiCredentialRosterViewModel::providerKindNames() const
+{
+    return allAiProviderKindNames();
+}
+
+QString AiCredentialRosterViewModel::providerKindNameWithArticle(
+    const QString &providerKindName) const
+{
+    return indefiniteArticleFor(providerKindName) + QLatin1Char(' ') + providerKindName;
+}
+
 bool AiCredentialRosterViewModel::providerHasKey(const QString &providerKindName) const
 {
     const AiProviderKind providerKind = aiProviderKindFromStorageText(providerKindName);
@@ -162,25 +175,11 @@ bool AiCredentialRosterViewModel::providerHasUsagePage(const QString &providerKi
 QString AiCredentialRosterViewModel::keyFormatWarning(
     const QString &providerKindName, const QString &candidateKey) const
 {
-    const QString trimmedCandidateKey = candidateKey.trimmed();
-    if (trimmedCandidateKey.isEmpty()) {
+    // The Logic layer decides which provider the key looks like. An empty
+    // answer means an empty key or a start we do not know: stay quiet.
+    const QString detectedKindName = providerKindNameThatKeyLooksLike(candidateKey);
+    if (detectedKindName.isEmpty()) {
         return QString();
-    }
-
-    // Work out which provider this key LOOKS like it belongs to, from how it
-    // starts. Order matters: "sk-ant-" and "sk-or-" also start with "sk-", so
-    // they are tested before the plain "sk-" that OpenAI uses.
-    QString detectedKindName;
-    if (trimmedCandidateKey.startsWith(QStringLiteral("sk-ant-"))) {
-        detectedKindName = QStringLiteral("anthropic");
-    } else if (trimmedCandidateKey.startsWith(QStringLiteral("sk-or-"))) {
-        detectedKindName = QStringLiteral("openrouter");
-    } else if (trimmedCandidateKey.startsWith(QStringLiteral("AIza"))) {
-        detectedKindName = QStringLiteral("gemini");
-    } else if (trimmedCandidateKey.startsWith(QStringLiteral("sk-"))) {
-        detectedKindName = QStringLiteral("openai");
-    } else {
-        return QString(); // unrecognized shape — stay quiet, prefixes change
     }
 
     if (detectedKindName == providerKindName) {

@@ -150,6 +150,9 @@ public:
         LocationTextRole,
         SalaryTextRole,
         SummaryLineRole,
+        // Who brought the job in: "You" when the user added it, "Job Crush"
+        // when a sweep found it. It is not the board or site the posting was
+        // read from. PostingSourceDisplayNameRole is that.
         SourceDisplayNameRole,
         // The heading the page shows above each day's group of rows: "Today",
         // "Yesterday", or a date such as "August 21".

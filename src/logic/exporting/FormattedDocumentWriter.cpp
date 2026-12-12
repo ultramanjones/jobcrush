@@ -5,6 +5,7 @@
 #include <QFileInfo>
 #include <QPageSize>
 #include <QPdfWriter>
+#include <QSaveFile>
 #include <QTextDocument>
 
 #include "ZipArchiveWriter.h"
@@ -218,23 +219,46 @@ bool FormattedDocumentWriter::writePortableDocument(const QString &markdownText,
     QTextDocument renderedDocument;
     renderedDocument.setMarkdown(markdownText, QTextDocument::MarkdownDialectCommonMark);
 
-    QPdfWriter pdfWriter(filePath);
-    pdfWriter.setPageSize(QPageSize(QPageSize::Letter));
-    pdfWriter.setPageMargins(QMarginsF(20, 20, 20, 20), QPageLayout::Millimeter);
-    pdfWriter.setTitle(QFileInfo(filePath).completeBaseName());
-    pdfWriter.setCreator(QStringLiteral("Job Crush"));
-
-    renderedDocument.setPageSize(QSizeF(pdfWriter.width(), pdfWriter.height()));
-    renderedDocument.print(&pdfWriter);
-
-    // QTextDocument::print reports no errors. The only check is whether the
-    // file is there afterwards.
-    if (!QFileInfo::exists(filePath)) {
-        reasonText = QStringLiteral("Job Crush couldn't write %1.")
+    // The PDF is written to a temporary file next to the real one. Only when
+    // the whole PDF is written does it replace the real file. So:
+    //  - an old file at the path never passes for the new PDF, and
+    //  - if the write fails, the old file is left as it was.
+    QSaveFile pdfFile(filePath);
+    if (!pdfFile.open(QIODevice::WriteOnly)) {
+        reasonText = QStringLiteral("Job Crush couldn't write %1. Check that the folder "
+                                    "exists and is not read-only, then export again.")
                          .arg(QFileInfo(filePath).fileName());
         qWarning().noquote() << QStringLiteral(
-            "FormattedDocumentWriter::writePortableDocument: \"%1\" is not there after"
-            " printing — the PDF writer could not create it").arg(filePath);
+            "FormattedDocumentWriter::writePortableDocument: could not open \"%1\" — %2")
+                .arg(filePath, pdfFile.errorString());
+        return false;
+    }
+
+    {
+        // The PDF is finished when pdfWriter is done printing. The braces
+        // make sure it is done before the file is checked and saved.
+        QPdfWriter pdfWriter(&pdfFile);
+        pdfWriter.setPageSize(QPageSize(QPageSize::Letter));
+        pdfWriter.setPageMargins(QMarginsF(20, 20, 20, 20), QPageLayout::Millimeter);
+        pdfWriter.setTitle(QFileInfo(filePath).completeBaseName());
+        pdfWriter.setCreator(QStringLiteral("Job Crush"));
+
+        renderedDocument.setPageSize(QSizeF(pdfWriter.width(), pdfWriter.height()));
+        renderedDocument.print(&pdfWriter);
+    }
+
+    // QTextDocument::print reports no errors. So check that something was
+    // written, then save it over the real file. commit() fails if the
+    // temporary file could not be written or could not replace the real one.
+    if (pdfFile.size() <= 0 || !pdfFile.commit()) {
+        reasonText = QStringLiteral("Job Crush couldn't write %1. Check that the disk is "
+                                    "not full and the file is not open in another app, "
+                                    "then export again.")
+                         .arg(QFileInfo(filePath).fileName());
+        qWarning().noquote() << QStringLiteral(
+            "FormattedDocumentWriter::writePortableDocument: \"%1\" was not saved — %2")
+                .arg(filePath, pdfFile.errorString());
+        pdfFile.cancelWriting();
         return false;
     }
     return true;

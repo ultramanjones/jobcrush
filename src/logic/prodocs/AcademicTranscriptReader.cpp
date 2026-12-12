@@ -413,7 +413,7 @@ ParsedResumeInsights AcademicTranscriptReader::parseTranscriptText(
         //
         // Looks through the terms for ones that end in this year. With one,
         // that term is used. With several, the earliest or latest season in
-        // seasonOrder wins. With none, the bare year is used.
+        // the year wins (winter, spring, summer, fall). With none, the bare year is used.
         auto termWorded = [&termsFound](const QString &year, bool wantEarliest) -> QString {
             QString chosenTerm;
             for (const QString &term : termsFound) {
@@ -424,16 +424,20 @@ ParsedResumeInsights AcademicTranscriptReader::parseTranscriptText(
                     chosenTerm = term;
                     continue;
                 }
-                // Within one year, sort seasons in school-year order so the
-                // first and last term are correct.
-                static const QStringList seasonOrder = {
-                    QStringLiteral("spring"), QStringLiteral("summer"),
-                    QStringLiteral("fall"), QStringLiteral("autumn"),
-                    QStringLiteral("winter")
+                // Within one year, sort the seasons in calendar order, so the
+                // first and last term are correct. The year on a term is the
+                // year its classes ran. "Winter 2001" runs January to March
+                // 2001, so winter comes FIRST in its year, not last. Fall and
+                // autumn are the same term, so they share a place.
+                const auto placeInYear = [](const QString &termName) {
+                    const QString season = termName.section(' ', 0, 0).toLower();
+                    if (season == QStringLiteral("winter")) return 0;
+                    if (season == QStringLiteral("spring")) return 1;
+                    if (season == QStringLiteral("summer")) return 2;
+                    return 3; // fall or autumn
                 };
-                const int thisPlace = seasonOrder.indexOf(term.section(' ', 0, 0).toLower());
-                const int chosenPlace =
-                    seasonOrder.indexOf(chosenTerm.section(' ', 0, 0).toLower());
+                const int thisPlace = placeInYear(term);
+                const int chosenPlace = placeInYear(chosenTerm);
                 if (wantEarliest ? (thisPlace < chosenPlace) : (thisPlace > chosenPlace)) {
                     chosenTerm = term;
                 }

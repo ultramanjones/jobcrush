@@ -58,8 +58,11 @@ QList<KindSignals> allKindSignals()
             QStringLiteral("employment history"), QStringLiteral("education"),
             QStringLiteral("skills") } },
 
+        // "letter" alone is not a cover letter word. A reference letter and
+        // a recommendation letter are letters too. "cover" is the word that
+        // says which kind.
         { DocumentKind::CoverLetter,
-          { QStringLiteral("cover"), QStringLiteral("letter") },
+          { QStringLiteral("cover") },
           { QStringLiteral("dear hiring"), QStringLiteral("dear sir"),
             QStringLiteral("i am writing"), QStringLiteral("sincerely"),
             QStringLiteral("i would welcome") } },
@@ -90,9 +93,11 @@ QList<KindSignals> allKindSignals()
 //   1. An image is a photo. Nothing else is checked.
 //   2. For each kind, add points for each of its words found in the
 //      filename, and fewer points for each of its phrases found in the text.
-//   3. The kind with the most points wins. On a tie, the kind listed first
-//      in allKindSignals wins, because only a higher score replaces it.
-//   4. If even the winner is below the bar, the answer is "other".
+//   3. The kind with the most points wins.
+//   4. If two kinds tie for the most points, the answer is "other". The
+//      app does not pick one of them by list order. The user can fix it in
+//      one click.
+//   5. If even the winner is below the bar, the answer is "other".
 QString DroppedFileClassifier::classifyDocument(const QString &filePath,
                                                 const QString &documentText) const
 {
@@ -105,6 +110,7 @@ QString DroppedFileClassifier::classifyDocument(const QString &filePath,
 
     QString bestKind = DocumentKind::Other;
     int bestScore = 0;
+    bool bestScoreIsTied = false;
 
     for (const KindSignals &kindSignals : allKindSignals()) {
         int score = 0;
@@ -123,7 +129,14 @@ QString DroppedFileClassifier::classifyDocument(const QString &filePath,
         if (score > bestScore) {
             bestScore = score;
             bestKind = kindSignals.documentKind;
+            bestScoreIsTied = false;
+        } else if (score > 0 && score == bestScore) {
+            bestScoreIsTied = true;
         }
+    }
+
+    if (bestScoreIsTied) {
+        return DocumentKind::Other;
     }
 
     // Below the bar, admit to not knowing rather than filing it somewhere

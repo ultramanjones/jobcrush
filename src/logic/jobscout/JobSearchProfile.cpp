@@ -1,5 +1,9 @@
 #include "JobSearchProfile.h"
 
+#include <limits>
+
+#include "CareerPreset.h"
+
 #include <QSet>
 #include <QSettings>
 
@@ -172,6 +176,59 @@ void JobSearchProfile::setMinimumAcceptableSalary(int yearlySalary)
     storedMinimumAcceptableSalary = sanitizedSalary;
     persistToSettings();
     emit searchProfileChanged();
+}
+
+int JobSearchProfile::yearlySalaryFromTypedText(const QString &typedSalaryText)
+{
+    // Keep only the dollars. Everything from the first period on is cents,
+    // so it is dropped. "$120,000.50" becomes "$120,000".
+    const QString dollarsText = typedSalaryText.section(QLatin1Char('.'), 0, 0);
+
+    // Keep only the digits. "$120,000" becomes "120000".
+    QString digitsOnlyText;
+    for (const QChar &character : dollarsText) {
+        if (character.isDigit()) {
+            digitsOnlyText.append(character);
+        }
+    }
+    if (digitsOnlyText.isEmpty()) {
+        return 0;
+    }
+
+    // A number too big to store would read as 0, which means "no minimum".
+    // That is the opposite of what the user asked for. So a number that is
+    // too big becomes the biggest number that can be stored.
+    bool fitsInLongLong = false;
+    const qint64 typedDollars = digitsOnlyText.toLongLong(&fitsInLongLong);
+    if (!fitsInLongLong || typedDollars > std::numeric_limits<int>::max()) {
+        return std::numeric_limits<int>::max();
+    }
+    return static_cast<int>(typedDollars);
+}
+
+void JobSearchProfile::addMissingTermsFrom(const CareerPreset &preset,
+                                           int &titlesAdded, int &skillsAdded)
+{
+    // Adds each preset term the list does not already have, compared without
+    // case. Counts how many were added.
+    auto listWithMissingTermsAdded = [](QStringList existingTerms,
+                                        const QStringList &presetTerms, int &addedCount) {
+        for (const QString &presetTerm : presetTerms) {
+            if (!existingTerms.contains(presetTerm, Qt::CaseInsensitive)) {
+                existingTerms.append(presetTerm);
+                ++addedCount;
+            }
+        }
+        return existingTerms;
+    };
+
+    titlesAdded = 0;
+    skillsAdded = 0;
+    setTargetJobTitles(listWithMissingTermsAdded(targetJobTitles(), preset.jobTitles,
+                                                 titlesAdded));
+    setSkillKeywords(listWithMissingTermsAdded(skillKeywords(),
+                                               preset.strongSkills + preset.goodSkills,
+                                               skillsAdded));
 }
 
 ScoringProfile JobSearchProfile::scoringProfile() const

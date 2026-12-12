@@ -1,6 +1,7 @@
 #include <QtTest>
 
 #include <QSignalSpy>
+#include <QSqlError>
 #include <QSqlQuery>
 #include <QTemporaryDir>
 
@@ -96,6 +97,109 @@ private slots:
         QCOMPARE(mainRepository.loadAllJobPostings().count(), 3);
     }
 
+    void aBatchThatFailsToCommitIsNotCountedAsSaved()
+    {
+        // Make every COMMIT fail. Each new job also adds a row that points at
+        // a parent row that does not exist. The check on that link waits
+        // until COMMIT, so the inserts work and the COMMIT fails.
+        QSqlQuery setupQuery(mainDatabase->connection());
+        QVERIFY(setupQuery.exec(QStringLiteral(
+            "CREATE TABLE testParent (id INTEGER PRIMARY KEY)")));
+        QVERIFY(setupQuery.exec(QStringLiteral(
+            "CREATE TABLE testChild (parentId INTEGER REFERENCES testParent(id) "
+            "DEFERRABLE INITIALLY DEFERRED)")));
+        QVERIFY(setupQuery.exec(QStringLiteral(
+            "CREATE TRIGGER failCommitTrigger AFTER INSERT ON jobPosting "
+            "BEGIN INSERT INTO testChild (parentId) VALUES (-1); END")));
+
+        QSignalSpy savedSpy(discoveryWorker.get(), &DiscoveryWorker::findingsSaved);
+        discoveryWorker->saveFindings(QStringLiteral("employerboards"),
+                                      { foundJob(QStringLiteral("1"), QStringLiteral("Qt Developer")),
+                                        foundJob(QStringLiteral("2"), QStringLiteral("C++ Engineer")) });
+        QCOMPARE(savedSpy.count(), 1);
+        const FindingsSaveOutcome failedOutcome =
+            savedSpy.at(0).at(1).value<FindingsSaveOutcome>();
+        QCOMPARE(failedOutcome.jobsSaved, 0);
+        QCOMPARE(failedOutcome.newJobs, 0);
+        QCOMPARE(failedOutcome.jobsRefused, 2);
+        QVERIFY(!failedOutcome.firstRefusalReason.isEmpty());
+
+        JobPostingRepository mainRepository(*mainDatabase);
+        QCOMPARE(mainRepository.loadAllJobPostings().count(), 0);
+
+        // The failed batch must not leave its transaction open. With the
+        // trigger gone, the next save works.
+        QVERIFY(setupQuery.exec(QStringLiteral("DROP TRIGGER failCommitTrigger")));
+        discoveryWorker->saveFindings(QStringLiteral("employerboards"),
+                                      { foundJob(QStringLiteral("1"), QStringLiteral("Qt Developer")) });
+        const FindingsSaveOutcome laterOutcome =
+            savedSpy.at(1).at(1).value<FindingsSaveOutcome>();
+        QCOMPARE(laterOutcome.jobsSaved, 1);
+        QCOMPARE(laterOutcome.newJobs, 1);
+        QCOMPARE(mainRepository.loadAllJobPostings().count(), 1);
+    }
+
+    void aSweptJobPastedInLaterIsTheTopRowOnManualAdd()
+    {
+        JobPostingRepository mainRepository(*mainDatabase);
+
+        // A sweep found this job two days ago.
+        JobPosting sweptJob = foundJob(QStringLiteral("1"), QStringLiteral("Qt Developer"));
+        sweptJob.scoutSource = ScoutSourceText::Scout;
+        sweptJob.discoveredTimestamp = QDateTime::currentDateTime().addDays(-2);
+        bool wasAlreadyKnown = false;
+        QVERIFY(mainRepository.insertDiscoveryIfNew(sweptJob, wasAlreadyKnown));
+
+        // The user added a different job by hand yesterday.
+        JobPosting typedJob = foundJob(QString(), QStringLiteral("C++ Engineer"));
+        typedJob.scoutSource = ScoutSourceText::You;
+        typedJob.discoveredTimestamp = QDateTime::currentDateTime().addDays(-1);
+        QVERIFY(mainRepository.insertDiscoveryIfNew(typedJob, wasAlreadyKnown));
+
+        // Now the user pastes in the job the sweep found. It is the job they
+        // just added, so it must be the top row on Manual Add.
+        QVERIFY(mainRepository.markJobPostingAsHandAdded(sweptJob.jobPostingId));
+
+        const QList<JobPosting> handAddedJobs = mainRepository.loadHandAddedJobPostings();
+        QCOMPARE(handAddedJobs.count(), 2);
+        QCOMPARE(handAddedJobs.first().positionTitle, QStringLiteral("Qt Developer"));
+
+        // The time the sweep found it is kept, not overwritten.
+        bool jobWasFound = false;
+        const JobPosting reloadedJob =
+            mainRepository.loadJobPostingById(sweptJob.jobPostingId, jobWasFound);
+        QVERIFY(jobWasFound);
+        QVERIFY(reloadedJob.discoveredTimestamp
+                < QDateTime::currentDateTime().addDays(-1));
+    }
+
+    void aDatabaseFromBeforeHandAddedTimestampStillLoads()
+    {
+        // Save a hand-added job, then take the new column away, the way a
+        // database saved by an older Job Crush looks.
+        {
+            JobPostingRepository mainRepository(*mainDatabase);
+            JobPosting typedJob = foundJob(QString(), QStringLiteral("C++ Engineer"));
+            typedJob.scoutSource = ScoutSourceText::You;
+            bool wasAlreadyKnown = false;
+            QVERIFY(mainRepository.insertDiscoveryIfNew(typedJob, wasAlreadyKnown));
+        }
+        discoveryWorker.reset();
+        QSqlQuery dropColumnQuery(mainDatabase->connection());
+        QVERIFY2(dropColumnQuery.exec(QStringLiteral(
+                     "ALTER TABLE jobPosting DROP COLUMN handAddedTimestamp")),
+                 qPrintable(dropColumnQuery.lastError().text()));
+        mainDatabase.reset();
+
+        // Open it again. The column is added back, and the job is still there.
+        mainDatabase = std::make_unique<JobCrushDatabase>();
+        QVERIFY(mainDatabase->openAtFilePath(databaseFilePath));
+        JobPostingRepository reopenedRepository(*mainDatabase);
+        const QList<JobPosting> handAddedJobs = reopenedRepository.loadHandAddedJobPostings();
+        QCOMPARE(handAddedJobs.count(), 1);
+        QCOMPARE(handAddedJobs.first().positionTitle, QStringLiteral("C++ Engineer"));
+    }
+
     void savesMoreJobsThanOneBatchHolds()
     {
         QList<JobPosting> manyJobs;
@@ -167,6 +271,37 @@ private slots:
         QCOMPARE(outsideRows.scoredJobPostings.count(), 1);
         QCOMPARE(outsideRows.scoredJobPostings.first().jobPosting.locationText,
                  QStringLiteral("Berlin, Germany"));
+    }
+
+    void aJobTwoSitesFoundCountsOnceOutsideTheArea()
+    {
+        // The same Berlin job, found by two different sites.
+        JobPosting berlinJobFromBoard = foundJob(QStringLiteral("10"),
+                                                 QStringLiteral("Qt Developer"),
+                                                 QStringLiteral("Berlin, Germany"));
+        discoveryWorker->saveFindings(QStringLiteral("employerboards"),
+                                      { berlinJobFromBoard });
+
+        JobPosting berlinJobFromRemotive = berlinJobFromBoard;
+        berlinJobFromRemotive.postingSource = QStringLiteral("remotive");
+        berlinJobFromRemotive.externalSourceId = QStringLiteral("r-10");
+        berlinJobFromRemotive.sourceUrl = QStringLiteral("https://remotive.com/jobs/r-10");
+        discoveryWorker->saveFindings(QStringLiteral("remotive"),
+                                      { berlinJobFromRemotive });
+
+        ScoringProfile scoringProfile;
+        scoringProfile.targetJobTitles = { QStringLiteral("Qt Developer") };
+        scoringProfile.preferredWorkLocations = { QStringLiteral("Pittsburgh, PA") };
+
+        QSignalSpy rowsSpy(discoveryWorker.get(), &DiscoveryWorker::rowsPrepared);
+        DiscoveryRowRequest outsideRequest;
+        outsideRequest.rowKind = DiscoveryRowRequest::RowKind::OutsideSearchArea;
+        discoveryWorker->prepareRows(1, outsideRequest, scoringProfile);
+
+        // The tab shows the job once, so the count in its label must be 1.
+        const DiscoveryRows outsideRows = rowsSpy.at(0).at(1).value<DiscoveryRows>();
+        QCOMPARE(outsideRows.scoredJobPostings.count(), 1);
+        QCOMPARE(outsideRows.jobCountOutsideSearchArea, 1);
     }
 
     void removedJobsAndBoardJobsAreLeftOff()

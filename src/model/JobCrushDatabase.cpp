@@ -201,8 +201,8 @@ bool JobCrushDatabase::createSchemaIfMissing()
 
         // One piece of one application packet (see StagedDocument.h).
         // There is no foreign key here, so deleting a campaign does not
-        // delete its packet. StagedDocumentRepository::removePacketForApplication
-        // does that, when it is called.
+        // delete its packet. That is on purpose: the job's documents are kept
+        // after its card is removed, so the user can look back at them.
         QStringLiteral(
             "CREATE TABLE IF NOT EXISTS stagedDocument ("
             "  stagedDocumentId    INTEGER PRIMARY KEY AUTOINCREMENT,"
@@ -265,6 +265,18 @@ bool JobCrushDatabase::createSchemaIfMissing()
         || !addColumnIfMissing(QStringLiteral("jobPosting"),
                                QStringLiteral("isRemoteRole"),
                                QStringLiteral("INTEGER NOT NULL DEFAULT 0"))) {
+        return false;
+    }
+
+    // --- Schema growth: when the user added a job a sweep found first ----
+    //
+    // Empty on every row that existed before this column did, and on every
+    // job that was never pasted in after a sweep. The Manual Add tab sorts by
+    // this time when it is set, and by discoveredTimestamp when it is empty.
+    // So old rows keep their old order.
+    if (!addColumnIfMissing(QStringLiteral("jobPosting"),
+                            QStringLiteral("handAddedTimestamp"),
+                            QStringLiteral("TEXT NOT NULL DEFAULT ''"))) {
         return false;
     }
 
