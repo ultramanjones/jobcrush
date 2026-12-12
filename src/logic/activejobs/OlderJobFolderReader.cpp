@@ -89,7 +89,10 @@ bool readOlderJobFolder(const QDir &jobFolder, JobQuest &questRead,
     questRead.positionTitle =
         folderName.mid(splitAt + companyTitleSeparator.size()).trimmed();
     questRead.questCreatedBy = QStringLiteral("Imported");
-    questRead.statusText = JobQuestFile::statusWordFor(PipelineStage::Applied);
+    // No Status line. The older layout never said where a job stands, so
+    // the reader does not guess one. If the job already has a card, the
+    // card's column is written into the new file. If it has no card yet,
+    // the applied date below puts it in Applied, as before.
 
     QFile howToApplyFile(jobFolder.filePath(HowToApplyFileName));
     if (howToApplyFile.open(QIODevice::ReadOnly)) {

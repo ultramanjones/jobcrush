@@ -448,6 +448,43 @@ private slots:
         QVERIFY2(fileText.contains(QStringLiteral("Status: Closed")), qPrintable(fileText));
     }
 
+    void anImportedStatusAPersonWroteStillMovesTheCard()
+    {
+        startAndWait();
+
+        JobPosting posting;
+        posting.companyName = QStringLiteral("Shield AI");
+        posting.positionTitle = QStringLiteral("Staff Engineer GCS");
+        posting.sourceUrl = QStringLiteral("https://jobs.lever.co/shieldai/abc-123");
+        posting.scoutSource = QStringLiteral("you");
+        posting.discoveredTimestamp = QDateTime::currentDateTime();
+        QVERIFY(postingRepository->insertJobPosting(posting));
+        QString reasonText;
+        QVERIFY(board->crushJobPosting(posting.jobPostingId, reasonText));
+        QCOMPARE(onlyCard().campaign.pipelineStage, PipelineStage::Saved);
+
+        // Take the card's folder away, then import a folder whose JobQuest.txt
+        // has a Status line a person wrote. The file is the source of truth,
+        // so the card moves to what the file says.
+        QVERIFY(QDir(QDir(activeJobsPath).filePath(
+                         QStringLiteral("Shield AI - Staff Engineer GCS"))).removeRecursively());
+        linkRepository->removeAllActiveJobFolders();
+
+        const QString importPath = QDir(workFolder.path()).filePath(
+            QStringLiteral("Written %1").arg(QDateTime::currentMSecsSinceEpoch()));
+        writeTextFile(QDir(importPath).filePath(
+                          QStringLiteral("Shield AI - Staff Engineer GCS/JobQuest.txt")),
+                      QStringLiteral("Company: Shield AI\nTitle: Staff Engineer GCS\n"
+                                     "Link: https://jobs.lever.co/shieldai/abc-123\n"
+                                     "Status: Interviewing\nApplied on: 10/1/2026\n"));
+        QVERIFY2(importAndWait(importPath, reasonText), qPrintable(reasonText));
+
+        QCOMPARE(board->everyTargetedJob().count(), 1);
+        QCOMPARE(onlyCard().campaign.pipelineStage, PipelineStage::Interview);
+        const QString fileText = readTextFile(questPath(QStringLiteral("Shield AI - Staff Engineer GCS")));
+        QVERIFY2(fileText.contains(QStringLiteral("Status: Interviewing")), qPrintable(fileText));
+    }
+
 
     // --- Edge cases: two jobs, missing files, outside changes --------------
 

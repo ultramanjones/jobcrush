@@ -14,7 +14,10 @@
 //   - The folder is named "Company - Title".
 //   - It holds a file named HOW TO APPLY.txt. Its HOW: line has the link to
 //     apply at, its PAY: line has the pay, and its WHERE: line has the place.
-//   - Every job in this layout was already sent, so it goes on the board as
+//   - It has no status. The JobQuest made from it has no Status line, so it
+//     never overrides a card that is already on the board. The card's column
+//     is written into the new file instead.
+//   - A job with no card yet was already sent, so it goes on the board as
 //     Applied. The applied date is the folder's last-changed date. That is
 //     close enough, and the user can fix any one on the card.
 namespace OlderJobFolderReader {

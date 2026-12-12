@@ -776,10 +776,11 @@ bool ActiveJobsFolder::putNewFolderOnTheBoard(const QString &folderName,
         // see them, and the cards are the stale side. Letting the card win
         // here once wrote old columns and short notes over 297 good files.
         //
-        // A file with no Status line has not said where the job stands. An
-        // import guesses Applied for every older job, and a card the user
-        // already moved to Closed must not be dragged back by that guess. So
-        // then the card wins, and its lines are written into the file.
+        // A file with no Status line has not said where the job stands. A
+        // folder imported from the older layout is like this: the import
+        // does not guess a status. So then the card wins, and its lines are
+        // written into the file. A card the user moved to Closed stays
+        // Closed.
         //
         // Either way the file's other lines, such as the pay, are kept.
         PipelineStage stageInFile = PipelineStage::Saved;
