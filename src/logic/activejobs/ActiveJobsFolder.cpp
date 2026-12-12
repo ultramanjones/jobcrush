@@ -768,23 +768,42 @@ bool ActiveJobsFolder::putNewFolderOnTheBoard(const QString &folderName,
             return false;
         }
 
-        // Tie the folder to the card. The card was on the board first, so its
-        // column, date and notes stand, and they are written into the file.
-        // An import assumes every older job was sent; a card the user already
-        // moved to Closed must not be dragged back to Applied by that guess.
-        // The file's other lines, such as the pay, are kept.
+        // Tie the folder to the card.
+        //
+        // A file with a Status line says what happened to this job, and it
+        // wins. This is the case after the user points Job Crush at a moved
+        // folder: the files were kept up to date while Job Crush could not
+        // see them, and the cards are the stale side. Letting the card win
+        // here once wrote old columns and short notes over 297 good files.
+        //
+        // A file with no Status line has not said where the job stands. An
+        // import guesses Applied for every older job, and a card the user
+        // already moved to Closed must not be dragged back by that guess. So
+        // then the card wins, and its lines are written into the file.
+        //
+        // Either way the file's other lines, such as the pay, are kept.
+        PipelineStage stageInFile = PipelineStage::Saved;
+        const bool fileNamesAColumn = JobQuestFile::readStatus(quest.statusText, stageInFile);
+
         ActiveJobFolder newLink;
         newLink.folderName = folderName;
         newLink.jobApplicationId = cardAlreadyOnBoard;
-        newLink.fileChangedTimestamp = fileChangedTimestamp;
+        // Start from the card as it is now. When the file names a column,
+        // following the file below moves the card only where the file
+        // differs from these.
         for (const TargetedJob &targetedJob : board.everyTargetedJob()) {
             if (targetedJob.campaign.jobApplicationId == cardAlreadyOnBoard) {
+                newLink.syncedStageText =
+                    pipelineStageToStorageText(targetedJob.campaign.pipelineStage);
                 newLink.syncedAppliedTimestamp = targetedJob.campaign.appliedTimestamp;
                 newLink.syncedNotesText = targetedJob.campaign.notesText;
             }
         }
-        // Left empty so the next write puts the card's lines into the file.
-        newLink.syncedStageText.clear();
+        if (!fileNamesAColumn) {
+            // Left empty so the next write puts the card's lines into the file.
+            newLink.syncedStageText.clear();
+            newLink.fileChangedTimestamp = fileChangedTimestamp;
+        }
         if (!linkRepository.insertActiveJobFolder(newLink)) {
             qWarning().noquote() << QStringLiteral(
                 "ActiveJobsFolder::putNewFolderOnTheBoard: could not save the folder link "
@@ -792,6 +811,9 @@ bool ActiveJobsFolder::putNewFolderOnTheBoard(const QString &folderName,
             return false;
         }
         links.append(newLink);
+        if (fileNamesAColumn) {
+            followChangedFile(links.last(), quest, fileChangedTimestamp, folderName);
+        }
         return true;
     }
 
@@ -821,7 +843,7 @@ bool ActiveJobsFolder::putNewFolderOnTheBoard(const QString &folderName,
     if (fileHasAppliedDate && appliedDate > QDate::currentDate()) {
         appliedDate = QDate(); // a future date is a typo; the problem list says so
     }
-    // A job past Crushed was sent, so it has an applied date. When the file
+    // A job past Scouted was sent, so it has an applied date. When the file
     // gives none, the day the file was last changed is close enough, and the
     // user can fix it on the card.
     if (stage != PipelineStage::Saved && !appliedDate.isValid()) {

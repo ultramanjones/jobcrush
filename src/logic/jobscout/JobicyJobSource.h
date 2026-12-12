@@ -17,7 +17,7 @@
 // Jobicy's terms are the friendliest of any source Job Crush uses: it may
 // build its own lists, summaries and categories out of the feed, so long as
 // Jobicy is credited and the original link is kept. Job Crush does both — the
-// Discoveries row says where the job came from, and the CRUSH button opens
+// Discoveries row says where the job came from, and the SCOUT button opens
 // Jobicy's own page rather than a copy.
 //
 // Jobicy asks for no more than one check an hour. That is not a suggestion

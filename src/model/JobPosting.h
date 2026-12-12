@@ -7,7 +7,7 @@
 //
 // A job that exists out in the world. Pure data — no behavior, no Qt Quick,
 // no knowledge of anything above it. A posting on its own is NOT on the board;
-// only a JobApplication (created when the user hits CRUSH) puts it there.
+// only a JobApplication (created when the user hits SCOUT) puts it there.
 //
 // A JobScout discovery IS one of these — there is deliberately no separate
 // "discovery" data record, because a found job and a hand-entered job are the same

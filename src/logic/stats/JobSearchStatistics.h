@@ -79,7 +79,7 @@ public:
     // the screen shows the count instead.
     static int fewestApplicationsWorthARate();
 
-    // Average days from crushing a job to sending the application. -1 when
+    // Average days from scouting a job to sending the application. -1 when
     // nothing has been sent yet.
     int averageDaysToApply() const;
 

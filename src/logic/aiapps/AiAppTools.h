@@ -65,7 +65,7 @@ inline QJsonObject textProperty(const QString &description)
 inline QJsonObject columnProperty(const QString &description)
 {
     return { { QStringLiteral("type"), QStringLiteral("string") },
-             { QStringLiteral("enum"), QJsonArray { QStringLiteral("Crushed"),
+             { QStringLiteral("enum"), QJsonArray { QStringLiteral("Scouted"),
                                                     QStringLiteral("Applied"),
                                                     QStringLiteral("Interviewing"),
                                                     QStringLiteral("Offer"),
@@ -183,7 +183,7 @@ inline QJsonObject initializeResult(const QString &requestedVersion)
                         { QStringLiteral("version"), ServerVersion } } },
         { QStringLiteral("instructions"),
           QStringLiteral("Job Crush tracks the user's job search on a board with six "
-                         "columns: Crushed, Applied, Interviewing, Offer, Closed, Escaped. Keep "
+                         "columns: Scouted, Applied, Interviewing, Offer, Closed, Escaped. Keep "
                          "it up to "
                          "date whenever you help the user find or apply to a job.") },
     };

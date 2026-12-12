@@ -76,7 +76,7 @@ ReadResult readQuestText(const QString &fileText);
 bool readStatus(const QString &statusText, PipelineStage &stageRead);
 
 // The word a file uses for a stage. The same words as the board's column
-// headings: Crushed, Applied, Interviewing, Offer, Closed and
+// headings: Scouted, Applied, Interviewing, Offer, Closed and
 // Escaped.
 QString statusWordFor(PipelineStage pipelineStage);
 

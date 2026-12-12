@@ -16,7 +16,7 @@ class JobApplicationRepository {
 public:
     explicit JobApplicationRepository(JobCrushDatabase &database);
 
-    // Saves a new application (a CRUSH!) and returns it with
+    // Saves a new application (a SCOUT!) and returns it with
     // jobApplicationId filled in. Returns false on database failure.
     bool insertJobApplication(JobApplication &jobApplication);
 

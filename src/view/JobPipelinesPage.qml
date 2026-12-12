@@ -190,6 +190,67 @@ Rectangle {
                 font.pixelSize: JobCrushTheme.bodyFontSize
             }
 
+            // The search box. Type part of a company or job title, and every
+            // column shows only the cards that match. The counts on the
+            // columns count only those cards. The x, or Escape, clears it.
+            Rectangle {
+                id: boardSearchBox
+                anchors.verticalCenter: parent.verticalCenter
+                width: 220
+                height: 30
+                radius: 8
+                color: "transparent"
+                border.color: boardSearchInput.activeFocus
+                    ? JobCrushTheme.accentColor : JobCrushTheme.hairlineBorderColor
+                border.width: boardSearchInput.activeFocus ? 2 : 1
+                clip: true
+
+                TextInput {
+                    id: boardSearchInput
+                    anchors.left: parent.left
+                    anchors.leftMargin: 10
+                    anchors.right: clearSearchLabel.left
+                    anchors.rightMargin: 6
+                    anchors.verticalCenter: parent.verticalCenter
+                    color: JobCrushTheme.primaryTextColor
+                    font.pixelSize: JobCrushTheme.smallFontSize
+                    selectionColor: JobCrushTheme.accentColor
+                    selectedTextColor: JobCrushTheme.onAccentTextColor
+                    selectByMouse: true
+                    activeFocusOnTab: true
+                    onTextChanged: jobPipelinesPage.jobPipelineBoardViewModel.filterText = text
+                    Keys.onEscapePressed: text = ""
+                }
+
+                // The hint, shown while the box is empty.
+                Text {
+                    anchors.left: boardSearchInput.left
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: boardSearchInput.text.length === 0
+                    text: "Search company or title"
+                    color: JobCrushTheme.mutedTextColor
+                    font.pixelSize: JobCrushTheme.smallFontSize
+                }
+
+                Text {
+                    id: clearSearchLabel
+                    anchors.right: parent.right
+                    anchors.rightMargin: 10
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: boardSearchInput.text.length > 0
+                    text: "×"
+                    color: JobCrushTheme.mutedTextColor
+                    font.pixelSize: JobCrushTheme.bodyFontSize
+
+                    MouseArea {
+                        anchors.fill: parent
+                        anchors.margins: -6
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: boardSearchInput.text = ""
+                    }
+                }
+            }
+
             // Asks each employer whether these jobs are still listed. Only
             // when pressed: Job Crush never calls other people's servers on
             // its own.
@@ -231,18 +292,60 @@ Rectangle {
 
             // What the check is doing, or what it found. Real numbers, no
             // spinner.
-            Text {
+            //
+            // The result can run long. It once filled the top of the window
+            // and spilled past the header, and none of it could be read. Now
+            // three lines show, and the rest scrolls with the mouse wheel or
+            // a drag. A scroll bar on the right shows there is more.
+            Item {
+                id: stillListedCheckBox
+
+                readonly property int linesShown: 3
+
                 anchors.verticalCenter: parent.verticalCenter
-                visible: text.length > 0
-                // Wraps instead of cutting off. The sentence says how many
-                // jobs are gone, and a number the user cannot read is no
-                // better than no number.
+                visible: stillListedCheckResult.text.length > 0
                 width: 460
-                text: jobPipelinesPage.jobPipelineBoardViewModel.stillListedCheckText
-                textFormat: Text.PlainText
-                color: JobCrushTheme.secondaryTextColor
-                font.pixelSize: JobCrushTheme.smallFontSize
-                wrapMode: Text.WordWrap
+                height: stillListedCheckResult.lineCount > linesShown
+                    ? Math.ceil(stillListedCheckResult.implicitHeight
+                                / stillListedCheckResult.lineCount * linesShown)
+                    : stillListedCheckResult.implicitHeight
+
+                Flickable {
+                    id: stillListedCheckFlick
+                    anchors.fill: parent
+                    anchors.rightMargin: 10
+                    contentWidth: width
+                    contentHeight: stillListedCheckResult.implicitHeight
+                    clip: true
+                    interactive: contentHeight > height
+                    boundsBehavior: Flickable.StopAtBounds
+
+                    // A new result starts at the top.
+                    onContentHeightChanged: contentY = 0
+
+                    Text {
+                        id: stillListedCheckResult
+                        // Wraps instead of cutting off. The sentence says how
+                        // many jobs are gone, and a number the user cannot
+                        // read is no better than no number.
+                        width: stillListedCheckFlick.width
+                        text: jobPipelinesPage.jobPipelineBoardViewModel.stillListedCheckText
+                        textFormat: Text.PlainText
+                        color: JobCrushTheme.secondaryTextColor
+                        font.pixelSize: JobCrushTheme.smallFontSize
+                        wrapMode: Text.WordWrap
+                    }
+                }
+
+                // The same scroll bar the rest of Job Crush uses. It shows
+                // only when the text is longer than the box.
+                VerticalScrollBar {
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    anchors.right: parent.right
+                    width: 6
+                    flickableTarget: stillListedCheckFlick
+                }
             }
         }
 
@@ -994,7 +1097,7 @@ Rectangle {
                                                         cardSlot.card.jobApplicationId)
                                             }
 
-                                            // Only on a card still in Crushed.
+                                            // Only on a card still in Scouted.
                                             // The job was never applied to,
                                             // and now the posting is gone.
                                             CardButton {
@@ -1337,8 +1440,8 @@ Rectangle {
 
             Text {
                 width: parent.width
-                text: "Open Discoveries, find a job worth going after, and press CRUSH. "
-                      + "It lands here under Crushed, and from then on you drag it "
+                text: "Open Discoveries, find a job worth going after, and press SCOUT. "
+                      + "It lands here under Scouted, and from then on you drag it "
                       + "along as things happen — applied, interviewing, offer."
                 color: JobCrushTheme.secondaryTextColor
                 font.pixelSize: JobCrushTheme.bodyFontSize

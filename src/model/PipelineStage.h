@@ -8,7 +8,7 @@
 // Stored in the database as human-readable text (see pipelineStageToStorageText),
 // because a person inspecting the database should be able to read their own data.
 enum class PipelineStage {
-    Saved,      // targeted (crushed) but not yet applied
+    Saved,      // targeted (scouted) but not yet applied
     Applied,    // application packet has been sent by the human
     Interview,  // at least one interview scheduled or completed
     Offer,      // an offer is on the table

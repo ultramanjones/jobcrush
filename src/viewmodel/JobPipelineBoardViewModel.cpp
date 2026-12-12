@@ -29,11 +29,11 @@ const PipelineStage stagesInBoardOrder[] = {
 };
 
 // What each column is called on screen. Not the storage word: "saved" is how
-// it is written down, "Crushed" is what it means to the person looking at it.
+// it is written down, "Scouted" is what it means to the person looking at it.
 QString displayLabelFor(PipelineStage pipelineStage)
 {
     switch (pipelineStage) {
-    case PipelineStage::Saved:     return QStringLiteral("Crushed");
+    case PipelineStage::Saved:     return QStringLiteral("Scouted");
     case PipelineStage::Applied:   return QStringLiteral("Applied");
     case PipelineStage::Interview: return QStringLiteral("Interviewing");
     case PipelineStage::Offer:     return QStringLiteral("Offer");
@@ -187,6 +187,25 @@ JobPipelineBoardViewModel::JobPipelineBoardViewModel(JobPipelines &pipelines,
 int JobPipelineBoardViewModel::boardRevision() const
 {
     return boardChangeCounter;
+}
+
+QString JobPipelineBoardViewModel::filterText() const
+{
+    return boardFilterText;
+}
+
+void JobPipelineBoardViewModel::setFilterText(const QString &newFilterText)
+{
+    const QString cleanText = newFilterText.trimmed();
+    if (cleanText == boardFilterText) {
+        return;
+    }
+    boardFilterText = cleanText;
+
+    // The columns read boardRevision, so raising it makes them ask for their
+    // cards again, now filtered.
+    ++boardChangeCounter;
+    emit boardChanged();
 }
 
 int JobPipelineBoardViewModel::totalCardCount() const
@@ -366,10 +385,19 @@ QVariantList JobPipelineBoardViewModel::cardsInStage(const QString &stageName) c
 
     // The cards in this column, put in the order the user picked for it.
     QList<TargetedJob> cardsInThisColumn;
+    // The search box hides every card whose company or title does not
+    // contain the text. The column counts come from this list, so they
+    // count only the cards that match.
     for (const TargetedJob &targetedJob : board.everyTargetedJob()) {
-        if (targetedJob.campaign.pipelineStage == wantedStage) {
-            cardsInThisColumn.append(targetedJob);
+        if (targetedJob.campaign.pipelineStage != wantedStage) {
+            continue;
         }
+        if (!boardFilterText.isEmpty()
+                && !targetedJob.posting.companyName.contains(boardFilterText, Qt::CaseInsensitive)
+                && !targetedJob.posting.positionTitle.contains(boardFilterText, Qt::CaseInsensitive)) {
+            continue;
+        }
+        cardsInThisColumn.append(targetedJob);
     }
     BoardColumnOrder::sortCards(cardsInThisColumn, columnOrderFor(stageName));
 
@@ -412,7 +440,7 @@ QVariantList JobPipelineBoardViewModel::cardsInStage(const QString &stageName) c
                               .arg(shortDateTextFor(goneSince))
                         : QString());
 
-        // A card still in Crushed whose posting is gone was never applied
+        // A card still in Scouted whose posting is gone was never applied
         // to, and now it cannot be. It gets a "Move to Escaped" button.
         card.insert(QStringLiteral("canMoveToEscaped"),
                     wantedStage == PipelineStage::Saved && goneSince.isValid());
@@ -437,8 +465,8 @@ QVariantList JobPipelineBoardViewModel::cardsInStage(const QString &stageName) c
                               .arg(shortDateTextFor(userSaysOpenSince))
                         : QString());
 
-        // The date can be set on any card that has left Crushed, and on any
-        // card that already has a date. A card in Crushed or Escaped with no
+        // The date can be set on any card that has left Scouted, and on any
+        // card that already has a date. A card in Scouted or Escaped with no
         // date has not been sent, and a date box there would invite a
         // mistake.
         card.insert(QStringLiteral("appliedDateIsEditable"),

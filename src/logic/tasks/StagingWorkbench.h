@@ -23,7 +23,7 @@ class StagedDocumentRepository;
 // Builds application packets. A Logic class, and the only place that knows
 // how a packet gets made.
 //
-// A job is crushed, a packet starts, and pieces get added over time. Some are
+// A job is scouted, a packet starts, and pieces get added over time. Some are
 // written locally for free. Some are written by the AI when the user asks for
 // them. Nothing here sends anything to anyone.
 //
@@ -37,7 +37,7 @@ class StagedDocumentRepository;
 //   questions a user has right when they crush a job.
 //
 // What runs only when the user clicks a button: the cover letter, the tailored
-// resume, and the follow-up. These are the expensive ones, and most crushed
+// resume, and the follow-up. These are the expensive ones, and most scouted
 // jobs never get applied to. Running them automatically would eat AI usage
 // unnecessarily. (Decided 2026-08-23. Section 11 of the plan left it open.)
 //
@@ -55,7 +55,7 @@ public:
                      ProfessionalDocumentRepository &documentRepository,
                      QObject *parent = nullptr);
 
-    // Starts a packet for a job that was just crushed. Writes the checklist
+    // Starts a packet for a job that was just scouted. Writes the checklist
     // now, and queues the summary and fit score if an AI brain is connected.
     // Safe to call twice. Nothing gets written twice.
     void startPacketFor(qint64 jobApplicationId);

@@ -105,8 +105,14 @@ private slots:
         QCOMPARE(stage, PipelineStage::Closed);
         QVERIFY(JobQuestFile::readStatus(QStringLiteral(" interviewing. "), stage));
         QCOMPARE(stage, PipelineStage::Interview);
+        QVERIFY(JobQuestFile::readStatus(QStringLiteral("Scouted"), stage));
+        QCOMPARE(stage, PipelineStage::Saved);
+        // The old word. Files written before 12/8/2026 say Crushed, and they
+        // must keep working. Job Crush writes Scouted from now on.
+        stage = PipelineStage::Applied;
         QVERIFY(JobQuestFile::readStatus(QStringLiteral("crushed"), stage));
         QCOMPARE(stage, PipelineStage::Saved);
+        QCOMPARE(JobQuestFile::statusWordFor(PipelineStage::Saved), QStringLiteral("Scouted"));
         QVERIFY(!JobQuestFile::readStatus(QStringLiteral("maybe"), stage));
         QVERIFY(JobQuestFile::readStatus(QStringLiteral("Escaped"), stage));
         QCOMPARE(stage, PipelineStage::Escaped);

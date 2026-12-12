@@ -32,7 +32,7 @@ bool JobSearchStatsViewModel::hasAnythingToShow() const
 QString JobSearchStatsViewModel::emptyStateText() const
 {
     return QStringLiteral(
-        "Nothing to count yet.\n\nCrush a job from Discoveries and this page will "
+        "Nothing to count yet.\n\nScout a job from Discoveries and this page will "
         "start tracking: how many jobs you have going, how many turned into an "
         "interview, and how long you take to send an application after you decide "
         "to.\n\nReading postings and writing drafts count too. Those days are not "
@@ -95,7 +95,7 @@ QVariantList JobSearchStatsViewModel::daysOfEffort() const
     return days;
 }
 
-// The tallest bar in the weekly chart. Each week draws a crushed bar and an
+// The tallest bar in the weekly chart. Each week draws a scouted bar and an
 // applied bar, so the larger of the two counts. The view scales every bar
 // against this number.
 int JobSearchStatsViewModel::busiestWeekCount() const

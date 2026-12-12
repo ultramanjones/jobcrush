@@ -330,7 +330,7 @@ Rectangle {
                                 color: JobCrushTheme.stageSavedColor
                             }
                             Text {
-                                text: "crushed"
+                                text: "scouted"
                                 color: JobCrushTheme.mutedTextColor
                                 font.pixelSize: JobCrushTheme.smallFontSize
                             }
@@ -350,7 +350,7 @@ Rectangle {
                         }
                     }
 
-                    // Two bars per week, side by side: jobs crushed and jobs
+                    // Two bars per week, side by side: jobs scouted and jobs
                     // sent. The bars are scaled so the busiest week fills the
                     // chart.
                     //
@@ -652,7 +652,7 @@ Rectangle {
                         spacing: 2
 
                         Text {
-                            text: "from crushing a job to sending it"
+                            text: "from scouting a job to sending it"
                             color: JobCrushTheme.primaryTextColor
                             font.pixelSize: JobCrushTheme.bodyFontSize
                         }

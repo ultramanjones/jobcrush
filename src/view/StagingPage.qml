@@ -95,7 +95,7 @@ Rectangle {
             font.letterSpacing: 1
         }
 
-        // No jobs crushed yet. Say what to do instead of showing a blank
+        // No jobs scouted yet. Say what to do instead of showing a blank
         // list.
         Text {
             anchors.top: jobColumnHeading.bottom
@@ -106,7 +106,7 @@ Rectangle {
             anchors.rightMargin: 20
             visible: stagingPage.stagedJobListViewModel.jobCount === 0
             wrapMode: Text.WordWrap
-            text: "No jobs on the board yet.\n\nFind one in Discoveries and hit CRUSH — "
+            text: "No jobs on the board yet.\n\nFind one in Discoveries and hit SCOUT — "
                   + "a packet starts itself the moment you do."
             color: JobCrushTheme.mutedTextColor
             font.pixelSize: JobCrushTheme.bodyFontSize

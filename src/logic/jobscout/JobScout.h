@@ -46,7 +46,7 @@ class PostedJobPageReader;
 //    posting of that job.
 //
 // JobScout never creates a JobApplication. A found job goes on the Job
-// Pipelines board only when the user presses CRUSH. JobScout only finds
+// Pipelines board only when the user presses SCOUT. JobScout only finds
 // jobs. The user decides which ones to go after.
 class JobScout : public QObject {
     Q_OBJECT
@@ -163,7 +163,7 @@ public:
     // same job on the employer's own job board (Greenhouse, Lever, Ashby,
     // SmartRecruiters, Workday or Taleo). If the job is there, it ADDS that
     // board as one more place to apply. It never replaces the saved job.
-    // It runs when the user presses CRUSH to put a job on the board, and
+    // It runs when the user presses SCOUT to put a job on the board, and
     // when the user asks for it on a job card. Every ending is reported with
     // lookingElsewhereFinished, including finding nothing. The user pressed a
     // button, so the user gets an answer.

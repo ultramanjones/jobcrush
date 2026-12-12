@@ -328,7 +328,7 @@ private slots:
         QCOMPARE(onlyCard().campaign.appliedTimestamp, appliedTimestamp);
     }
 
-    void aCardCrushedInJobCrushGetsAFolder()
+    void aCardScoutedInJobCrushGetsAFolder()
     {
         startAndWait();
 
@@ -345,7 +345,7 @@ private slots:
         const QString fileText = readTextFile(questPath(QStringLiteral("Beta Corp - QML Engineer")));
         QVERIFY2(fileText.contains(QStringLiteral("Quest created by: Job Crush")),
                  qPrintable(fileText));
-        QVERIFY(fileText.contains(QStringLiteral("Status: Crushed")));
+        QVERIFY(fileText.contains(QStringLiteral("Status: Scouted")));
     }
 
     void aBrokenFileIsReportedAndNotPutOnTheBoard()
@@ -506,6 +506,60 @@ private slots:
         lookAndWait();
         QCOMPARE(board->everyTargetedJob().count(), 2);
         QVERIFY(activeJobs->folderProblemSentences().isEmpty());
+    }
+
+    void twoOpeningsWithTheSameTitleOnOneSiteMakeTwoCards()
+    {
+        // One company posts the same title twice, as two openings with two
+        // job numbers. Same company, title and place, but two links on the
+        // same site: two jobs, two applications.
+        writeTextFile(questPath(QStringLiteral("Acme - Senior Dev 1001")), QStringLiteral(
+            "Company: Acme\nTitle: Senior Dev\nWhere: Tulsa, OK\n"
+            "Link: https://careers.acme.com/job/Tulsa-Senior-Dev/1001/\nStatus: Applied\n"));
+        writeTextFile(questPath(QStringLiteral("Acme - Senior Dev 1002")), QStringLiteral(
+            "Company: Acme\nTitle: Senior Dev\nWhere: Tulsa, OK\n"
+            "Link: https://careers.acme.com/job/Tulsa-Senior-Dev/1002/\nStatus: Applied\n"));
+        startAndWait();
+
+        QCOMPARE(board->everyTargetedJob().count(), 2);
+        QVERIFY2(activeJobs->folderProblemSentences().isEmpty(),
+                 qPrintable(activeJobs->folderProblemSentences().join(QLatin1Char('\n'))));
+    }
+
+    void pointingAtAMovedFolderFollowsItsNewerFiles()
+    {
+        startAndWait();
+        JobPosting posting;
+        posting.companyName = QStringLiteral("Globex");
+        posting.positionTitle = QStringLiteral("Qt Dev");
+        posting.sourceUrl = QStringLiteral("https://jobs.lever.co/globex/g-1");
+        posting.discoveredTimestamp = QDateTime::currentDateTime();
+        QVERIFY(postingRepository->insertJobPosting(posting));
+        QString reasonText;
+        QVERIFY(board->crushJobPosting(posting.jobPostingId, reasonText));
+        const qint64 cardId = onlyCard().campaign.jobApplicationId;
+        QVERIFY(board->moveToStage(cardId, PipelineStage::Applied));
+
+        // The user moved the folder, and an outside AI kept the file up to
+        // date while Job Crush could not see it. The file is the newer side.
+        const QString movedPath = QDir(workFolder.path()).filePath(
+            QStringLiteral("Moved %1").arg(QDateTime::currentMSecsSinceEpoch()));
+        writeTextFile(QDir(movedPath).filePath(QStringLiteral("Globex - Qt Dev/JobQuest.txt")),
+                      QStringLiteral("Company: Globex\nTitle: Qt Dev\n"
+                                     "Link: https://jobs.lever.co/globex/g-1\n"
+                                     "Status: Interviewing\n"
+                                     "Notes: Phone screen went well.\n"));
+        QVERIFY2(activeJobs->setFolderPath(movedPath, reasonText), qPrintable(reasonText));
+        waitForFolderWork();
+
+        // The card follows the file. The file is not written over.
+        QCOMPARE(board->everyTargetedJob().count(), 1);
+        QCOMPARE(onlyCard().campaign.pipelineStage, PipelineStage::Interview);
+        QCOMPARE(onlyCard().campaign.notesText, QStringLiteral("Phone screen went well."));
+        const QString fileText = readTextFile(
+            QDir(movedPath).filePath(QStringLiteral("Globex - Qt Dev/JobQuest.txt")));
+        QVERIFY2(fileText.contains(QStringLiteral("Status: Interviewing")), qPrintable(fileText));
+        QVERIFY2(fileText.contains(QStringLiteral("Phone screen went well.")), qPrintable(fileText));
     }
 
     void aMissingQuestFileIsWrittenAgainFromItsCard()
@@ -710,7 +764,7 @@ private slots:
         QCOMPARE(board->everyTargetedJob().count(), 1);
     }
 
-    void anAiAppMovingAJobPastCrushedStampsTheDate()
+    void anAiAppMovingAJobPastScoutedStampsTheDate()
     {
         startAndWait();
         const AiAppRequests requests(*board, *postingRepository, *activeJobs);
@@ -724,7 +778,7 @@ private slots:
         const qint64 cardId = onlyCard().campaign.jobApplicationId;
         QVERIFY(!onlyCard().campaign.appliedTimestamp.isValid());
 
-        // Straight from Crushed to Interview, with no applied date given.
+        // Straight from Scouted to Interview, with no applied date given.
         QVERIFY(!requests.runAction(
                     AiAppTools::MoveJob,
                     QJsonObject { { QStringLiteral("job_id"), cardId },

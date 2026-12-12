@@ -6,7 +6,7 @@
 namespace {
 
 // The stage name shown on a row. The Saved stage reads "On the board" here.
-// The board page calls the same stage "Crushed".
+// The board page calls the same stage "Scouted".
 QString stageDisplayNameFor(PipelineStage pipelineStage)
 {
     switch (pipelineStage) {

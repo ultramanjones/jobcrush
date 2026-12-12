@@ -15,7 +15,7 @@ import JobCrush
 //  - Outside your area: jobs outside the places the user said they would
 //    work. The location filter hides these jobs from the other tabs.
 //
-// The CRUSH button puts a job on the user's board (the Job Pipelines
+// The SCOUT button puts a job on the user's board (the Job Pipelines
 // page). Nothing else on this page does that.
 //
 // This file is the view layer. It shows data from its viewmodels and asks
@@ -65,7 +65,7 @@ Rectangle {
         highlightFadeTimer.stop()
     }
 
-    // The message about what the last CRUSH, Close or Remove press did. A
+    // The message about what the last SCOUT, Close or Remove press did. A
     // strip at the bottom of the page shows it. An empty string hides the
     // strip. The page uses a strip and not a dialog, because the user may
     // press these buttons many times in a row. A dialog for each press would
@@ -206,7 +206,7 @@ Rectangle {
         property bool isActiveTab: false
         // Every selected tab has the accent color (cyan in the Classic
         // theme), the same color as a selected item on other pages. Pink is
-        // used only for buttons that start an action, like CRUSH and
+        // used only for buttons that start an action, like SCOUT and
         // Scout now.
         property color activeBorderColor: JobCrushTheme.accentColor
         property color idleBorderColor: JobCrushTheme.hairlineBorderColor
@@ -747,17 +747,17 @@ Rectangle {
                            || discoveredJobRow.postingSeemsGone) ? 2 : 1
 
             // An empty item that marks the right-hand column of the row. The
-            // match score badge and the CRUSH button under it are anchored to
+            // match score badge and the SCOUT button under it are anchored to
             // this column. The text column on the left ends at this column's
             // left edge. Before this column existed, the summary line ran
-            // under the CRUSH button.
+            // under the SCOUT button.
             Item {
                 id: rowRightLane
                 anchors.right: parent.right
                 anchors.rightMargin: 14
                 anchors.top: parent.top
                 anchors.topMargin: 12
-                // Wide enough for Close and Remove on the left of CRUSH.
+                // Wide enough for Close and Remove on the left of SCOUT.
                 width: 84 + 8 + rowEndButtons.width
                 implicitHeight: matchScoreBadge.height + 8 + crushButton.height
             }
@@ -918,7 +918,7 @@ Rectangle {
                 }
             }
 
-            // CRUSH puts the job on the user's board. The button is on the
+            // SCOUT puts the job on the user's board. The button is on the
             // row, so the user can act while looking at the job.
             Rectangle {
                 id: crushButton
@@ -947,7 +947,7 @@ Rectangle {
                     anchors.centerIn: parent
                     // Once the job is on the board, the button says so and
                     // can no longer be pressed.
-                    text: crushButton.alreadyOnTheBoard ? "on your board" : "CRUSH"
+                    text: crushButton.alreadyOnTheBoard ? "on your board" : "SCOUT"
                     color: crushButton.alreadyOnTheBoard
                         ? JobCrushTheme.positiveColor : JobCrushTheme.onAccentTextColor
                     font.pixelSize: JobCrushTheme.smallFontSize
@@ -967,7 +967,7 @@ Rectangle {
                 }
             }
 
-            // Close and Remove, on the left of CRUSH, on the same line. On the
+            // Close and Remove, on the left of SCOUT, on the same line. On the
             // same line so a row is no taller than before.
             //
             // Close puts the job in the Closed column of the board, so the
@@ -1024,7 +1024,7 @@ Rectangle {
     }
 
     // ------------------------------------------------------------------
-    // What the last CRUSH, Close or Remove did
+    // What the last SCOUT, Close or Remove did
     // ------------------------------------------------------------------
     Rectangle {
         id: crushOutcomeStrip

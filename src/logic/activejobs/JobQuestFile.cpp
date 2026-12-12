@@ -244,8 +244,8 @@ ReadResult readQuestText(const QString &fileText)
     PipelineStage stageRead = PipelineStage::Saved;
     if (!quest.statusText.isEmpty() && !readStatus(quest.statusText, stageRead)) {
         result.problemSentences.append(
-            QStringLiteral("Status says \"%1\". Job Crush knows Crushed, Applied, "
-                           "Interviewing, Offer and Closed. Change it to one of those.")
+            QStringLiteral("Status says \"%1\". Job Crush knows Scouted, Applied, "
+                           "Interviewing, Offer, Closed and Escaped. Change it to one of those.")
                 .arg(quest.statusText));
     }
     QDate dateRead;
@@ -266,6 +266,9 @@ bool readStatus(const QString &statusText, PipelineStage &stageRead)
 {
     static const QHash<QString, PipelineStage> acceptedWords = {
         { QStringLiteral("saved"),        PipelineStage::Saved },
+        { QStringLiteral("scouted"),      PipelineStage::Saved },
+        // The old word for Scouted. Files written before 12/8/2026 say it,
+        // so it is still read. Job Crush never writes it any more.
         { QStringLiteral("crushed"),      PipelineStage::Saved },
         { QStringLiteral("not applied"),  PipelineStage::Saved },
         { QStringLiteral("applied"),      PipelineStage::Applied },
@@ -294,14 +297,14 @@ bool readStatus(const QString &statusText, PipelineStage &stageRead)
 QString statusWordFor(PipelineStage pipelineStage)
 {
     switch (pipelineStage) {
-    case PipelineStage::Saved:     return QStringLiteral("Crushed");
+    case PipelineStage::Saved:     return QStringLiteral("Scouted");
     case PipelineStage::Applied:   return QStringLiteral("Applied");
     case PipelineStage::Interview: return QStringLiteral("Interviewing");
     case PipelineStage::Offer:     return QStringLiteral("Offer");
     case PipelineStage::Closed:    return QStringLiteral("Closed");
     case PipelineStage::Escaped:   return QStringLiteral("Escaped");
     }
-    return QStringLiteral("Crushed");
+    return QStringLiteral("Scouted");
 }
 
 bool readAppliedOn(const QString &appliedOnText, const QDate &today, QDate &dateRead)

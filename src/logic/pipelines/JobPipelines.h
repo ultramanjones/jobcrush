@@ -38,7 +38,7 @@ struct TargetedJob {
 //  - the rules about MOVING between stages, including the ones with side
 //    effects (arriving at Applied stamps the date, because the date is the
 //    thing people forget and then cannot answer "when did I apply?"),
-//  - crushing a discovered posting onto the board without letting it land
+//  - scouting a discovered posting onto the board without letting it land
 //    twice,
 //  - the joined view of campaign-plus-posting the board is made of,
 //  - the counts each column shows.
@@ -99,9 +99,9 @@ public:
 
     // --- Putting a job on the board ---------------------------------------
 
-    // CRUSH. Puts a discovered posting on the board at Saved.
+    // SCOUT. Puts a discovered posting on the board at Saved.
     //
-    // Refuses politely if that posting is already up there: crushing the same
+    // Refuses politely if that posting is already up there: scouting the same
     // job twice is a slip, not an intention, and a second identical card
     // would make the board show more jobs in play than there are. reasonText
     // explains either outcome in words the user can read.
@@ -112,8 +112,8 @@ public:
     // If the column is Applied, Interview or Offer and appliedTimestamp is
     // empty, then the card is stamped with the date and time right now.
     //
-    // Different from CRUSH on purpose. A packet is only started when the job
-    // lands in Crushed. A job that was already sent needs no cover letter, and
+    // Different from SCOUT on purpose. A packet is only started when the job
+    // lands in Scouted. A job that was already sent needs no cover letter, and
     // starting a packet asks the brain questions, which spends the user's AI
     // credits for nothing.
     //
@@ -175,7 +175,7 @@ signals:
     // The board changed: a card arrived, moved, or left.
     void boardChanged();
 
-    // A job was just crushed onto the board. Carries the new campaign id.
+    // A job was just scouted onto the board. Carries the new campaign id.
     //
     // Separate from boardChanged because they mean different things:
     // boardChanged means redraw, this means a new campaign started.

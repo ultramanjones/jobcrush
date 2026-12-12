@@ -20,7 +20,7 @@ const QString workerConnectionName = QStringLiteral("jobCrushDiscoveryWorkerConn
 // saveFindings saves jobs in groups of jobsSavedPerBatch jobs, with one
 // write to the disk per group. While a group is being written, the screen's thread cannot write to
 // the database. Small groups give the screen's thread a turn between groups.
-// For example, the user may press a job's CRUSH button in the middle of a
+// For example, the user may press a job's SCOUT button in the middle of a
 // sweep. That click saves to the database from the screen's thread.
 constexpr int jobsSavedPerBatch = 200;
 
@@ -216,7 +216,7 @@ void DiscoveryWorker::prepareRows(int requestNumber, const DiscoveryRowRequest &
         // acted on yet. The count of hidden jobs leaves them off too, so the
         // "Outside your area (N)" label matches that tab. The site tabs and
         // Manual Add still show board jobs, with "on your board" in place of
-        // the CRUSH button.
+        // the SCOUT button.
         QSet<QString> boardJobIdentities;
         for (const JobPosting &boardJobPosting :
              workerJobPostingRepository->loadJobPostingsOnTheBoard()) {

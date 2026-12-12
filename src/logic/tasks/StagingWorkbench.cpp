@@ -110,7 +110,7 @@ void StagingWorkbench::startPacketFor(qint64 jobApplicationId)
         return; // running with no AI brain is supported, not an error
     }
 
-    // The two cheap questions a user has right after crushing a job: what is
+    // The two cheap questions a user has right after scouting a job: what is
     // this job, and do I have a shot at it.
     enqueueTask({ jobApplicationId, AiBrainTaskKind::ParsePosting, QString() });
     enqueueTask({ jobApplicationId, AiBrainTaskKind::ScoreFit, QString() });
@@ -162,7 +162,7 @@ void StagingWorkbench::startNextTaskIfIdle()
     if (!buildBriefingFor(activeTask.jobApplicationId, briefing)) {
         emit taskFailed(activeTask.jobApplicationId,
                         QStringLiteral("Job Crush couldn't find that job any more."),
-                        QStringLiteral("It may have come off the board. Crush it again "
+                        QStringLiteral("It may have come off the board. Scout it again "
                                        "from Discoveries and the packet starts over."));
         startNextTaskIfIdle();
         return;

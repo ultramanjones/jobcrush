@@ -44,6 +44,11 @@ class JobPipelineBoardViewModel : public QObject {
     Q_PROPERTY(QString stillListedCheckText READ stillListedCheckText
                    NOTIFY stillListedCheckChanged)
 
+    // The search box over the board. When it has text, every column shows
+    // only the cards whose company or job title contains that text. Upper
+    // and lower case do not matter. Empty shows every card.
+    Q_PROPERTY(QString filterText READ filterText WRITE setFilterText NOTIFY boardChanged)
+
 public:
     JobPipelineBoardViewModel(JobPipelines &pipelines,
                               PostingStillListedChecker &stillListedChecker,
@@ -57,6 +62,8 @@ public:
     QString lastActionText() const;
     bool stillListedCheckIsRunning() const;
     QString stillListedCheckText() const;
+    QString filterText() const;
+    void setFilterText(const QString &newFilterText);
 
     // The stages, in board order, as storage names: "saved", "applied", … The
     // view asks rather than hardcoding the list, so adding a stage one day
@@ -187,6 +194,7 @@ private:
     JobScout &scout;
     AppPreferences &preferences;
     int boardChangeCounter = 0;
+    QString boardFilterText;
     QString lastActionSentence;
 
     // Job posting id to the sentence that says why Job Crush cannot check
@@ -196,7 +204,7 @@ private:
 
     // The job the user asked about with "look for this job elsewhere". Only
     // that search reports on screen. The same search also runs by itself when
-    // a job is crushed, and that one says nothing, because the user did not
+    // a job is scouted, and that one says nothing, because the user did not
     // ask for it. Zero means the user has not asked.
     qint64 jobPostingIdTheUserAskedAbout = 0;
 };

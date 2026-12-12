@@ -3,6 +3,7 @@
 #include <QRegularExpression>
 #include <QString>
 #include <QStringList>
+#include <QUrl>
 
 #include "../../model/JobPosting.h"
 #include "AtsBoardDetector.h"
@@ -50,6 +51,19 @@ public:
                 && left.externalSourceId == right.externalSourceId
                 && left.postingSource == right.postingSource) {
             return true;
+        }
+
+        // Two different links on the same site are two different postings.
+        // A company often posts the same title twice, as two openings with
+        // two job numbers. FlightSafety did this: "Software Engineer, Senior"
+        // in Broken Arrow, jobs 1408272700 and 1408277200. Test 4 alone would
+        // call them one job and hide the second application.
+        if (!left.sourceUrl.isEmpty() && !right.sourceUrl.isEmpty()) {
+            const QString leftHost = QUrl(left.sourceUrl.trimmed()).host().toLower();
+            const QString rightHost = QUrl(right.sourceUrl.trimmed()).host().toLower();
+            if (!leftHost.isEmpty() && leftHost == rightHost) {
+                return false;
+            }
         }
 
         // 4. Same company, same title, and the locations agree.

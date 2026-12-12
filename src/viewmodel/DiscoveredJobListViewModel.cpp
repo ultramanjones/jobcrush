@@ -113,7 +113,7 @@ DiscoveredJobListViewModel::DiscoveredJobListViewModel(JobScout &jobScout,
 
     // The user can put a job on the board, or take it off, from this page or
     // from the Job Pipelines page. Either way, JobPipelines sends
-    // boardChanged. Then every row has to update its CRUSH button, and Top
+    // boardChanged. Then every row has to update its SCOUT button, and Top
     // Prospects drops the jobs that are now on the board.
     connect(&jobPipelines, &JobPipelines::boardChanged,
             this, &DiscoveredJobListViewModel::whenTheBoardChanges);
@@ -447,7 +447,7 @@ QString DiscoveredJobListViewModel::crushJobPostingAt(int rowIndex)
     // JobPipelines fills in crushOutcomeText whether the crush worked or not.
     // If the job is already on the board, the text says so. That is an answer
     // for the user, not an error. If the crush works, JobPipelines sends
-    // boardChanged, and every row's CRUSH button updates.
+    // boardChanged, and every row's SCOUT button updates.
     QString crushOutcomeText;
     jobPipelines.crushJobPosting(displayedJobPostings.at(rowIndex).jobPosting.jobPostingId,
                                  crushOutcomeText);

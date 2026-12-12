@@ -186,7 +186,7 @@ bool JobPipelines::crushJobPosting(qint64 jobPostingId, QString &reasonText)
 
     loadFromDatabase();
     // Deliberately does NOT name the column. "Saved" is what the stage is
-    // called in the database; "Crushed" is what it says on the board. This
+    // called in the database; "Scouted" is what it says on the board. This
     // layer knows the first and has no business asserting the second, and a
     // sentence naming a column the user cannot find is worse than one that
     // does not try.
@@ -309,7 +309,7 @@ bool JobPipelines::moveToStage(qint64 jobApplicationId, PipelineStage newPipelin
     // file. So all three get the stamp.
     //
     // Interview and Offer stamp it too, if the card has no date yet. A job
-    // that jumps straight from Crushed to Interview was still applied to, and
+    // that jumps straight from Scouted to Interview was still applied to, and
     // the Stats page places every job by its applied date.
     //
     // Dragging back out does NOT clear it. You applied on the 3rd; moving the

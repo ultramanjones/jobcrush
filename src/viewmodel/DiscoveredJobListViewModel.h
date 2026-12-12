@@ -195,12 +195,12 @@ public:
         AsksForClearanceRole,
 
         // True when this job is already on the user's board in Job Pipelines.
-        // Then the row shows "on your board" instead of a CRUSH button.
+        // Then the row shows "on your board" instead of a SCOUT button.
         IsOnTheBoardRole
     };
 
     // Takes JobPipelines as well as JobScout. JobPipelines holds the user's
-    // board. Each row has a CRUSH button, and that button puts the job on
+    // board. Each row has a SCOUT button, and that button puts the job on
     // the board through JobPipelines.
     DiscoveredJobListViewModel(JobScout &jobScout, JobPipelines &jobPipelines,
                                QObject *parent = nullptr);
@@ -248,8 +248,8 @@ public:
     // posting. It never shows the posting as if it were Job Crush's own.
     Q_INVOKABLE void openJobPostingInBrowser(int rowIndex) const;
 
-    // The CRUSH button calls this. It puts the job in row rowIndex on the
-    // user's board, in the Crushed column. It returns a sentence to show the
+    // The SCOUT button calls this. It puts the job in row rowIndex on the
+    // user's board, in the Scouted column. It returns a sentence to show the
     // user. The sentence says what happened, whether the crush worked or not.
     // For example, it can say the job is already on the board.
     Q_INVOKABLE QString crushJobPostingAt(int rowIndex);

@@ -170,7 +170,7 @@ int main(int argc, char *argv[])
                                       professionalDocumentRepository);
 
     // Crushing a job starts its packet. The checklist costs nothing and needs
-    // no brain, so every crushed job has something in it from the first
+    // no brain, so every scouted job has something in it from the first
     // moment — and the two cheap questions (what is this, am I in with a
     // chance) are asked straight away when a brain is connected.
     QObject::connect(&jobPipelines, &JobPipelines::jobWasCrushed,

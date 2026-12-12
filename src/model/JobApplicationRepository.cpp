@@ -12,7 +12,7 @@ namespace {
 // An unassigned QString is NULL, not empty, and binding NULL to a NOT NULL
 // column makes SQLite refuse the whole row. This trap has now cost this
 // project twice — it swallowed every Arbeitnow discovery for days, and then
-// it stopped CRUSH putting anything on the board at all, because a campaign
+// it stopped SCOUT putting anything on the board at all, because a campaign
 // that has not been applied to yet has no appliedTimestamp. Every repository
 // in Job Crush carries this guard for exactly that reason.
 QString textOrEmpty(const QString &possiblyNullText)
