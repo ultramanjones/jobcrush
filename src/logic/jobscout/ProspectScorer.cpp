@@ -339,8 +339,8 @@ int ProspectScorer::scoreSalaryFit(const QString &salaryText,
     // A largest figure under 1000 is not a yearly salary in whole dollars.
     // It is one of two things:
     //  - pay by the hour, such as "$45/hour" or "$40 - $45 per hour". The
-    //    text names the hour. A full-time year is 40 hours a week for 52
-    //    weeks, which is 2080 hours, so multiply by 2080.
+    //    text names the hour. Multiply by fullTimeHoursPerYear, which is
+    //    2000 hours: 40 hours a week for 50 weeks.
     //  - pay in thousands, such as "120k". Multiply by 1000.
     // A figure of 1000 or more is yearly pay, even if the text says "hour"
     // somewhere, as in "$90,000 per year, 40 hours per week".

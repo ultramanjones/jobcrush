@@ -128,9 +128,11 @@ private:
 
     // If the largest figure is under smallestFigureReadAsWholeDollars and the
     // salary text says the pay is by the hour, the scorer multiplies it by
-    // this number to get a yearly figure. It is 40 hours a week for 52
-    // weeks. So "$45/hour" is read as $93,600 a year.
-    static constexpr int fullTimeHoursPerYear = 2080;
+    // this number to get a yearly figure. It is 40 hours a week for 50
+    // weeks. The other two weeks are left unpaid on purpose: hourly and
+    // contract work often pays nothing for vacation, holidays or sick days,
+    // and life happens. So "$45/hour" is read as $90,000 a year.
+    static constexpr int fullTimeHoursPerYear = 2000;
 
     // Freshness points by age. A posting this many days old or newer gets
     // the points shown beside it. A posting older than postedWithinOneMonth

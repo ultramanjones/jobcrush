@@ -283,7 +283,7 @@ private slots:
         const ProspectScorer scorer(profile);
 
         JobPosting posting = postingWith(QStringLiteral("x"));
-        // $45 an hour for 2080 hours is $93,600 a year. That meets $90,000.
+        // $45 an hour for 2000 hours is $90,000 a year. That meets $90,000.
         posting.salaryText = QStringLiteral("$45/hour");
         QCOMPARE(scorer.scoreJobPosting(posting).matchScoreOutOfOneHundred, 5);
 
@@ -293,7 +293,7 @@ private slots:
         posting.salaryText = QStringLiteral("$45/hr");
         QCOMPARE(scorer.scoreJobPosting(posting).matchScoreOutOfOneHundred, 5);
 
-        // $40 an hour is $83,200 a year. That does not meet $90,000.
+        // $40 an hour is $80,000 a year. That does not meet $90,000.
         posting.salaryText = QStringLiteral("$40 hourly");
         QCOMPARE(scorer.scoreJobPosting(posting).matchScoreOutOfOneHundred, 0);
     }
@@ -301,7 +301,7 @@ private slots:
     void aYearlyFigureNearTheWordHourStaysYearly()
     {
         // The minimum is $100,000. If these were read as hourly, they would
-        // be times 2080 and far over it. They are yearly pay, so they stay
+        // be times 2000 and far over it. They are yearly pay, so they stay
         // under it and earn no pay points.
         JobSearchProfile profile;
         profile.setMinimumAcceptableSalary(100000);
