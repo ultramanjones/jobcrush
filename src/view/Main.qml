@@ -316,4 +316,18 @@ Window {
         activeJobsFolderViewModel: applicationWindow.activeJobsFolderViewModel
         aiAppConnectionViewModel: applicationWindow.aiAppConnectionViewModel
     }
+
+    // The day the user gets hired. Drawn over everything else.
+    JobCrushedCelebration {
+        id: jobCrushedCelebration
+        anchors.fill: parent
+        z: 1000
+    }
+
+    // A test button for the "Job crushed" moment until the board has a
+    // Crushed column to set it off: Ctrl+Shift+J.
+    Shortcut {
+        sequence: "Ctrl+Shift+J"
+        onActivated: jobCrushedCelebration.play()
+    }
 }

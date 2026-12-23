@@ -286,6 +286,7 @@ qt_add_qml_module(jobcrush
         src/view/TokenEntryField.qml
         src/view/VerticalScrollBar.qml
         src/view/GlowHalo.qml
+        src/view/JobCrushedCelebration.qml
 )
 
 # Lists of companies, kept as data so they can change without changing code.
@@ -304,7 +305,25 @@ qt_add_resources(jobcrush "applicationIcon"
         assets/jobcrush-icon.png
 )
 
+# The "Job crushed" moment for the day the user is hired: the logo words and
+# the sound that plays with them.
+qt_add_resources(jobcrush "jobCrushedCelebration"
+    PREFIX "/"
+    FILES
+        assets/jobcrush-words.png
+        assets/Job_Crushed-menacing-explosion.mp3
+)
+
 target_link_libraries(jobcrush PRIVATE Qt6::Quick Qt6::Sql Qt6::Network Qt6::Pdf)
+
+# Qt Multimedia plays the "Job crushed" sound. It is optional: without it the
+# animation still runs, just silent. Add it in the Qt Maintenance Tool to hear it.
+find_package(Qt6 6.5 OPTIONAL_COMPONENTS Multimedia)
+if (Qt6Multimedia_FOUND)
+    target_link_libraries(jobcrush PRIVATE Qt6::Multimedia)
+else()
+    message(STATUS "Qt Multimedia not found: the Job crushed moment will have no sound.")
+endif()
 
 # The bridge an AI app starts to talk to Job Crush (see
 # tools/ai-app-bridge/main.cpp). A console program on purpose: AI apps talk to
