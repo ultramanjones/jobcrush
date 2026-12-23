@@ -12,6 +12,12 @@ qt_standard_project_setup(REQUIRES 6.5)
 # .rc file means nothing to any other platform.
 if (WIN32)
     set(jobCrushWindowsIconResource assets/jobcrush.rc)
+
+    # The Windows icon tool (windres) breaks when a folder name has a space
+    # in it, such as "Job Crush". CMake gives it a short path with no spaces,
+    # but only for folders that already exist. Qt makes this one during the
+    # build, which is too late. So make it now.
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/jobcrush_autogen/include")
 endif()
 
 qt_add_executable(jobcrush
