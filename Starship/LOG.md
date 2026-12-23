@@ -2,7 +2,7 @@
 
 Newest first.
 
-- 2026-12-23 4:45 PM | Owner ordered the ship moved into the app repo. Job Crush now lives at C:\Users\jones\Projects\Job Crush\repo, and this ship is its Starship folder, with its own copy of the protocol. Old code bundles are in Job Crush\_to_delete\old_code_bundles. The old folders are left alone; only the Owner deletes them. Moved by Moneypenny (Claude, M Office project).
+- 2026-12-23 4:45 PM | Owner ordered the ship moved into the app repo. Job Crush now lives at C:\Users\jones\Projects\JobCrush\repo, and this ship is its Starship folder, with its own copy of the protocol. Old code bundles are in JobCrush\_to_delete\old_code_bundles. The old folders are left alone; only the Owner deletes them. Moved by Moneypenny (Claude, M Office project).
 - 2026-12-15 9:00 PM | Owner asked for the AI best practices for Captain Gravity. Written: protocol\AI_Crew_Best_Practices_20261215.md (general, any ship, any language). Job Crush best practices updated to version 0.2: crew rules moved to the AI file; sections 8 to 12 written out in full and marked not yet reviewed.
 - 2026-12-14 8:40 AM | Owner: read hourly pay as 2000 hours a year (40 hours, 50 weeks), not 2080, because hourly work often pays nothing for vacation and life happens. Commit 426bccc fast-forwarded into Job Crush main; 35 of 35 pass. Delete permission granted again for this session. Not pushed. Best practices draft example updated.
 - 2026-12-14 8:30 AM | Owner asked for a Captain JobCrush Best Practices document. Draft 0.1 written: Cleere v1 word for word plus NEW rules marked with where each was learned. Waiting for the Owner to curate. File: Captain_JobCrush_Best_Practices_DRAFT_20261214.md.

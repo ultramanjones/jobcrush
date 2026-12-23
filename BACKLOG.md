@@ -7,7 +7,7 @@ what works today, and what is left to build.
 Each item keeps its number for good. Numbers are not reused and are not
 reordered, so "item 14" means the same thing in six months.
 
-**Where the research is.** `BACKLOG_RESEARCH.md` sits in the "Job Crush" main
+**Where the research is.** `BACKLOG_RESEARCH.md` sits in the "JobCrush" main
 folder, beside this repo. It holds one section per item below: the web addresses, the
 field names, the license problems and the decisions already made. Read the
 first section of that file before starting any item here. Five of its findings

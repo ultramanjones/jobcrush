@@ -7,7 +7,7 @@
 - Translator: Claude (`protocol/translators/claude.md`)
 - Playbook: Desktop apps (`protocol/playbooks/desktop-apps.md`), first written for this ship
 - Created: December 3, 2026
-- App repo: C:\Users\jones\Projects\Job Crush\repo (Qt Quick and C++, branch main)
+- App repo: C:\Users\jones\Projects\JobCrush\repo (Qt Quick and C++, branch main)
 - Master list of work: the app's own BACKLOG.md. The BOARD here points at its item numbers.
 - Run from: the Owner's Claude chat. The Owner pastes nothing.
 
