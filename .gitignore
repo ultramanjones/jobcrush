@@ -64,3 +64,6 @@ build_log.txt
 
 # Shared docs, kept local only
 Starship/protocol/
+Starship/
+Cleere_Programming_Best_Practices_v1.md
+docs/job-crush-handoff.md
