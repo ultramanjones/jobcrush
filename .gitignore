@@ -61,3 +61,6 @@ compile_commands.json
 # Leftover debug files
 body.json
 build_log.txt
+
+# Shared docs, kept local only
+Starship/protocol/
