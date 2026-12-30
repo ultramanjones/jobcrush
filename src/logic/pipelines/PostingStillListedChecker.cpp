@@ -40,6 +40,15 @@ QString PostingStillListedChecker::checkStatusText() const
     return statusSentence;
 }
 
+void PostingStillListedChecker::clearCheckStatus()
+{
+    if (checkRunning || statusSentence.isEmpty()) {
+        return;
+    }
+    statusSentence.clear();
+    emit checkStatusChanged();
+}
+
 QList<AtsBoardIdentity> PostingStillListedChecker::checkableLinksFor(
     const TargetedJob &targetedJob) const
 {

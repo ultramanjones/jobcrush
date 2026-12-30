@@ -37,7 +37,13 @@ ActiveJobFolder activeJobFolderFromQueryRow(const QSqlQuery &row)
     activeJobFolder.syncedStageText = row.value(QStringLiteral("syncedStage")).toString();
     activeJobFolder.syncedAppliedTimestamp = QDateTime::fromString(
         row.value(QStringLiteral("syncedAppliedTimestamp")).toString(), Qt::ISODateWithMs);
+    activeJobFolder.syncedInterviewedTimestamp = QDateTime::fromString(
+        row.value(QStringLiteral("syncedInterviewedTimestamp")).toString(), Qt::ISODateWithMs);
+    activeJobFolder.syncedOfferedTimestamp = QDateTime::fromString(
+        row.value(QStringLiteral("syncedOfferedTimestamp")).toString(), Qt::ISODateWithMs);
     activeJobFolder.syncedNotesText = row.value(QStringLiteral("syncedNotesText")).toString();
+    activeJobFolder.userKeepsCardWithoutFolder =
+        row.value(QStringLiteral("userKeepsCardWithoutFolder")).toInt() != 0;
     return activeJobFolder;
 }
 
@@ -53,8 +59,14 @@ void bindEveryField(QSqlQuery &query, const ActiveJobFolder &activeJobFolder)
                     textOrEmpty(activeJobFolder.syncedStageText));
     query.bindValue(QStringLiteral(":syncedAppliedTimestamp"),
                     timestampTextFor(activeJobFolder.syncedAppliedTimestamp));
+    query.bindValue(QStringLiteral(":syncedInterviewedTimestamp"),
+                    timestampTextFor(activeJobFolder.syncedInterviewedTimestamp));
+    query.bindValue(QStringLiteral(":syncedOfferedTimestamp"),
+                    timestampTextFor(activeJobFolder.syncedOfferedTimestamp));
     query.bindValue(QStringLiteral(":syncedNotesText"),
                     textOrEmpty(activeJobFolder.syncedNotesText));
+    query.bindValue(QStringLiteral(":userKeepsCardWithoutFolder"),
+                    activeJobFolder.userKeepsCardWithoutFolder ? 1 : 0);
 }
 
 } // namespace
@@ -70,10 +82,12 @@ bool ActiveJobFolderRepository::insertActiveJobFolder(ActiveJobFolder &activeJob
     insertQuery.prepare(QStringLiteral(
         "INSERT INTO activeJobFolder "
         "  (folderName, jobApplicationId, fileChangedTimestamp, syncedStage, "
-        "   syncedAppliedTimestamp, syncedNotesText) "
+        "   syncedAppliedTimestamp, syncedInterviewedTimestamp, syncedOfferedTimestamp, "
+        "   syncedNotesText, userKeepsCardWithoutFolder) "
         "VALUES "
         "  (:folderName, :jobApplicationId, :fileChangedTimestamp, :syncedStage, "
-        "   :syncedAppliedTimestamp, :syncedNotesText)"));
+        "   :syncedAppliedTimestamp, :syncedInterviewedTimestamp, :syncedOfferedTimestamp, "
+        "   :syncedNotesText, :userKeepsCardWithoutFolder)"));
     bindEveryField(insertQuery, activeJobFolder);
 
     if (!insertQuery.exec()) {
@@ -110,7 +124,10 @@ bool ActiveJobFolderRepository::updateActiveJobFolder(const ActiveJobFolder &act
         "  fileChangedTimestamp = :fileChangedTimestamp, "
         "  syncedStage = :syncedStage, "
         "  syncedAppliedTimestamp = :syncedAppliedTimestamp, "
-        "  syncedNotesText = :syncedNotesText "
+        "  syncedInterviewedTimestamp = :syncedInterviewedTimestamp, "
+        "  syncedOfferedTimestamp = :syncedOfferedTimestamp, "
+        "  syncedNotesText = :syncedNotesText, "
+        "  userKeepsCardWithoutFolder = :userKeepsCardWithoutFolder "
         "WHERE activeJobFolderId = :activeJobFolderId"));
     bindEveryField(updateQuery, activeJobFolder);
     updateQuery.bindValue(QStringLiteral(":activeJobFolderId"),
@@ -118,6 +135,19 @@ bool ActiveJobFolderRepository::updateActiveJobFolder(const ActiveJobFolder &act
 
     if (!updateQuery.exec()) {
         lastErrorDescription = updateQuery.lastError().text();
+        return false;
+    }
+    return true;
+}
+
+bool ActiveJobFolderRepository::removeActiveJobFolder(qint64 activeJobFolderId)
+{
+    QSqlQuery deleteQuery(jobCrushDatabase.connection());
+    deleteQuery.prepare(QStringLiteral(
+        "DELETE FROM activeJobFolder WHERE activeJobFolderId = :activeJobFolderId"));
+    deleteQuery.bindValue(QStringLiteral(":activeJobFolderId"), activeJobFolderId);
+    if (!deleteQuery.exec()) {
+        lastErrorDescription = deleteQuery.lastError().text();
         return false;
     }
     return true;

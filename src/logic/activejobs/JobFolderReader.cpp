@@ -7,6 +7,8 @@
 #include <QFileInfo>
 #include <QRegularExpression>
 #include <QSaveFile>
+#include <filesystem>
+#include <system_error>
 
 #include "OlderJobFolderReader.h"
 
@@ -104,6 +106,16 @@ QString JobFolderReader::folderNameWindowsAccepts(const QString &wantedName)
     return cleanName;
 }
 
+bool JobFolderReader::canListFolder(const QString &folderPath)
+{
+    // directory_iterator opens the folder and reports an error when the
+    // folder is missing or the system refuses.
+    std::error_code listingError;
+    const std::filesystem::directory_iterator firstEntry(
+        QFileInfo(folderPath).filesystemAbsoluteFilePath(), listingError);
+    return !listingError;
+}
+
 bool JobFolderReader::writeQuestFile(const QString &jobFolderPath, const QString &fileText,
                                      QDateTime &fileChangedTimestamp)
 {
@@ -130,11 +142,36 @@ void JobFolderReader::readEveryJobFolder(int requestNumber,
     lookResult.activeJobsFolderPath = request.activeJobsFolderPath;
     lastProgressMilliseconds = 0;
 
+    using FolderState = JobFolderLookResult::ActiveJobsFolderState;
+
+    // The folder is gone, and cards depend on it. Nothing is made, copied or
+    // read. The folder that holds it is watched instead, so Job Crush looks
+    // again when something in there changes, such as the folder coming back.
+    if (request.cardsAlreadyHaveFolders && !QDir(request.activeJobsFolderPath).exists()) {
+        qWarning().noquote() << QStringLiteral(
+            "JobFolderReader::readEveryJobFolder: the Active Jobs folder \"%1\" is missing")
+                .arg(request.activeJobsFolderPath);
+        lookResult.folderState = FolderState::IsMissing;
+        const QString parentFolderPath =
+            QFileInfo(QDir::cleanPath(request.activeJobsFolderPath)).absolutePath();
+        if (QDir(parentFolderPath).exists()) {
+            lookResult.pathsToWatch.append(parentFolderPath);
+        }
+        if (!request.importFromFolderPath.isEmpty()) {
+            lookResult.importOutcome.importWasAsked = true;
+            lookResult.importOutcome.refusalSentence = QStringLiteral(
+                "Your Active Jobs folder is missing, so nothing was copied. Put it back, "
+                "or pick a different Active Jobs folder above, then import again.");
+        }
+        emit everyJobFolderRead(requestNumber, lookResult);
+        return;
+    }
+
     if (!QDir().mkpath(request.activeJobsFolderPath)) {
         qWarning().noquote() << QStringLiteral(
             "JobFolderReader::readEveryJobFolder: could not make the Active Jobs folder "
             "\"%1\" — mkpath failed").arg(request.activeJobsFolderPath);
-        lookResult.activeJobsFolderExists = false;
+        lookResult.folderState = FolderState::CouldNotBeMade;
         if (!request.importFromFolderPath.isEmpty()) {
             lookResult.importOutcome.importWasAsked = true;
             lookResult.importOutcome.refusalSentence = QStringLiteral(
@@ -147,6 +184,16 @@ void JobFolderReader::readEveryJobFolder(int requestNumber,
 
     if (!request.importFromFolderPath.isEmpty()) {
         lookResult.importOutcome = copyJobFoldersIn(requestNumber, request);
+    }
+
+    if (!canListFolder(request.activeJobsFolderPath)) {
+        qWarning().noquote() << QStringLiteral(
+            "JobFolderReader::readEveryJobFolder: could not list the Active Jobs folder \"%1\"")
+                .arg(request.activeJobsFolderPath);
+        lookResult.folderState = FolderState::CouldNotBeRead;
+        lookResult.pathsToWatch.append(QDir(request.activeJobsFolderPath).absolutePath());
+        emit everyJobFolderRead(requestNumber, lookResult);
+        return;
     }
 
     const QDir activeJobsFolder(request.activeJobsFolderPath);

@@ -150,6 +150,12 @@ public:
     // applied date stamps the date and time right now. Going back does NOT
     // clear it, because the fact that you applied on the 3rd stays true even
     // if you drag the card somewhere else.
+    //
+    // The first arrival at Interview, and at Offer, stamps the date and time
+    // too. Those stay when the card moves on to Closed. There is one
+    // exception, for a card dropped in the wrong column: if it was stamped
+    // today and is dragged back to an earlier column today, then that stamp
+    // is cleared.
     bool moveToStage(qint64 jobApplicationId, PipelineStage newPipelineStage);
 
     // The user's own running notes on one campaign.
@@ -166,6 +172,13 @@ public:
     // Stats page would be built on it.
     bool setAppliedDate(qint64 jobApplicationId, const QDate &appliedDate,
                         QString &reasonText);
+
+    // Sets the day the job reached Interview or Offer, as its JobQuest.txt
+    // gives it. A future day is allowed, because an interview is scheduled
+    // before it happens. Returns false for any other stage, for an invalid
+    // date, or when the save failed (the repository logs why).
+    bool setStageReachedDate(qint64 jobApplicationId, PipelineStage stageReached,
+                             const QDate &reachedDate);
 
     // Takes a campaign off the board entirely. The POSTING stays — it was
     // never Job Crush's to delete, and it belongs in Discoveries either way.

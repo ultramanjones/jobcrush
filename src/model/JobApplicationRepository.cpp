@@ -32,9 +32,19 @@ JobApplication jobApplicationFromQueryRow(const QSqlQuery &row)
         row.value(QStringLiteral("targetedTimestamp")).toString(), Qt::ISODate);
     jobApplication.appliedTimestamp = QDateTime::fromString(
         row.value(QStringLiteral("appliedTimestamp")).toString(), Qt::ISODate);
+    jobApplication.interviewedTimestamp = QDateTime::fromString(
+        row.value(QStringLiteral("interviewedTimestamp")).toString(), Qt::ISODate);
+    jobApplication.offeredTimestamp = QDateTime::fromString(
+        row.value(QStringLiteral("offeredTimestamp")).toString(), Qt::ISODate);
     jobApplication.notesText = row.value(QStringLiteral("notesText")).toString();
     jobApplication.fitScorePercent = row.value(QStringLiteral("fitScorePercent")).toInt();
     return jobApplication;
+}
+
+// A time as stored text, or an empty string for "no time".
+QString timestampTextFor(const QDateTime &timestamp)
+{
+    return timestamp.isValid() ? timestamp.toString(Qt::ISODate) : QString::fromLatin1("");
 }
 
 } // namespace
@@ -49,9 +59,11 @@ bool JobApplicationRepository::insertJobApplication(JobApplication &jobApplicati
     QSqlQuery insertQuery(jobCrushDatabase.connection());
     insertQuery.prepare(QStringLiteral(
         "INSERT INTO jobApplication "
-        "  (jobPostingId, pipelineStage, targetedTimestamp, appliedTimestamp, notesText) "
+        "  (jobPostingId, pipelineStage, targetedTimestamp, appliedTimestamp, "
+        "   interviewedTimestamp, offeredTimestamp, notesText) "
         "VALUES "
-        "  (:jobPostingId, :pipelineStage, :targetedTimestamp, :appliedTimestamp, :notesText)"));
+        "  (:jobPostingId, :pipelineStage, :targetedTimestamp, :appliedTimestamp, "
+        "   :interviewedTimestamp, :offeredTimestamp, :notesText)"));
 
     insertQuery.bindValue(QStringLiteral(":jobPostingId"),  jobApplication.jobPostingId);
     insertQuery.bindValue(QStringLiteral(":pipelineStage"),
@@ -62,6 +74,10 @@ bool JobApplicationRepository::insertJobApplication(JobApplication &jobApplicati
                           jobApplication.appliedTimestamp.isValid()
                               ? jobApplication.appliedTimestamp.toString(Qt::ISODate)
                               : QString::fromLatin1(""));
+    insertQuery.bindValue(QStringLiteral(":interviewedTimestamp"),
+                          timestampTextFor(jobApplication.interviewedTimestamp));
+    insertQuery.bindValue(QStringLiteral(":offeredTimestamp"),
+                          timestampTextFor(jobApplication.offeredTimestamp));
     insertQuery.bindValue(QStringLiteral(":notesText"),
                           textOrEmpty(jobApplication.notesText));
 
@@ -149,6 +165,46 @@ bool JobApplicationRepository::updateAppliedTimestamp(qint64 jobApplicationId,
         lastErrorDescription = updateQuery.lastError().text();
         qWarning().noquote() << QStringLiteral(
             "JobApplicationRepository::updateAppliedTimestamp: update failed for job "
+            "application %1 — %2").arg(jobApplicationId).arg(lastErrorDescription);
+        return false;
+    }
+    return true;
+}
+
+bool JobApplicationRepository::updateInterviewedTimestamp(
+    qint64 jobApplicationId, const QDateTime &interviewedTimestamp)
+{
+    QSqlQuery updateQuery(jobCrushDatabase.connection());
+    updateQuery.prepare(QStringLiteral(
+        "UPDATE jobApplication SET interviewedTimestamp = :interviewedTimestamp "
+        "WHERE jobApplicationId = :jobApplicationId"));
+    updateQuery.bindValue(QStringLiteral(":interviewedTimestamp"),
+                          timestampTextFor(interviewedTimestamp));
+    updateQuery.bindValue(QStringLiteral(":jobApplicationId"), jobApplicationId);
+    if (!updateQuery.exec()) {
+        lastErrorDescription = updateQuery.lastError().text();
+        qWarning().noquote() << QStringLiteral(
+            "JobApplicationRepository::updateInterviewedTimestamp: update failed for job "
+            "application %1 — %2").arg(jobApplicationId).arg(lastErrorDescription);
+        return false;
+    }
+    return true;
+}
+
+bool JobApplicationRepository::updateOfferedTimestamp(qint64 jobApplicationId,
+                                                      const QDateTime &offeredTimestamp)
+{
+    QSqlQuery updateQuery(jobCrushDatabase.connection());
+    updateQuery.prepare(QStringLiteral(
+        "UPDATE jobApplication SET offeredTimestamp = :offeredTimestamp "
+        "WHERE jobApplicationId = :jobApplicationId"));
+    updateQuery.bindValue(QStringLiteral(":offeredTimestamp"),
+                          timestampTextFor(offeredTimestamp));
+    updateQuery.bindValue(QStringLiteral(":jobApplicationId"), jobApplicationId);
+    if (!updateQuery.exec()) {
+        lastErrorDescription = updateQuery.lastError().text();
+        qWarning().noquote() << QStringLiteral(
+            "JobApplicationRepository::updateOfferedTimestamp: update failed for job "
             "application %1 — %2").arg(jobApplicationId).arg(lastErrorDescription);
         return false;
     }

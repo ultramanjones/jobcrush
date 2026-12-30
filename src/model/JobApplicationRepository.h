@@ -34,6 +34,12 @@ public:
     // and this is a fact about the world.
     bool updateAppliedTimestamp(qint64 jobApplicationId, const QDateTime &appliedTimestamp);
 
+    // Records when the job reached an interview, or an offer. An invalid time
+    // clears it.
+    bool updateInterviewedTimestamp(qint64 jobApplicationId,
+                                    const QDateTime &interviewedTimestamp);
+    bool updateOfferedTimestamp(qint64 jobApplicationId, const QDateTime &offeredTimestamp);
+
     // Saves the AI's fit score, 0-100. Stored on the campaign, not in the
     // packet, because things that never open a packet need it: board sorting
     // and the Stats page.

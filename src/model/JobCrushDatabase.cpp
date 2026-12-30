@@ -1,5 +1,6 @@
 #include "JobCrushDatabase.h"
 
+#include <QDateTime>
 #include <QDebug>
 #include <QFileInfo>
 #include <QDir>
@@ -394,6 +395,55 @@ bool JobCrushDatabase::createSchemaIfMissing()
     if (!addColumnIfMissing(QStringLiteral("jobPosting"),
                             QStringLiteral("removedByUserTimestamp"),
                             QStringLiteral("TEXT NOT NULL DEFAULT ''"))) {
+        return false;
+    }
+
+    // When a job reached an interview and an offer. The columns are new, so no
+    // card has a date yet. A card in Interviewing or Offer right now has
+    // plainly got that far, so it gets today's date. This runs once, when the
+    // column is added.
+    const QString timeRightNow = QDateTime::currentDateTime().toString(Qt::ISODate);
+    const QList<QStringList> stageDateColumns = {
+        { QStringLiteral("interviewedTimestamp"), QStringLiteral("interview") },
+        { QStringLiteral("offeredTimestamp"),     QStringLiteral("offer") },
+    };
+    for (const QStringList &columnAndStage : stageDateColumns) {
+        const QString &columnName = columnAndStage.at(0);
+        if (tableHasColumn(QStringLiteral("jobApplication"), columnName)) {
+            continue;
+        }
+        if (!addColumnIfMissing(QStringLiteral("jobApplication"), columnName,
+                                QStringLiteral("TEXT NOT NULL DEFAULT ''"))) {
+            return false;
+        }
+        QSqlQuery fillQuery(databaseConnection);
+        fillQuery.prepare(QStringLiteral(
+            "UPDATE jobApplication SET %1 = :timeRightNow "
+            "WHERE pipelineStage = :pipelineStage").arg(columnName));
+        fillQuery.bindValue(QStringLiteral(":timeRightNow"), timeRightNow);
+        fillQuery.bindValue(QStringLiteral(":pipelineStage"), columnAndStage.at(1));
+        if (!fillQuery.exec()) {
+            lastErrorDescription = fillQuery.lastError().text();
+            return false;
+        }
+    }
+
+    // The same two dates, as the job's file and its card last agreed on them.
+    // See ActiveJobFolder.h.
+    if (!addColumnIfMissing(QStringLiteral("activeJobFolder"),
+                            QStringLiteral("syncedInterviewedTimestamp"),
+                            QStringLiteral("TEXT NOT NULL DEFAULT ''"))
+        || !addColumnIfMissing(QStringLiteral("activeJobFolder"),
+                               QStringLiteral("syncedOfferedTimestamp"),
+                               QStringLiteral("TEXT NOT NULL DEFAULT ''"))) {
+        return false;
+    }
+
+    // The job's folder was deleted and the user said to keep its card. 0 means
+    // they never did. See ActiveJobFolder.h.
+    if (!addColumnIfMissing(QStringLiteral("activeJobFolder"),
+                            QStringLiteral("userKeepsCardWithoutFolder"),
+                            QStringLiteral("INTEGER NOT NULL DEFAULT 0"))) {
         return false;
     }
 

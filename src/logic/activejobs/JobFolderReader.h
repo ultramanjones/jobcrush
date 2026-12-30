@@ -61,6 +61,11 @@ struct JobFolderLookRequest {
     // a name. A JobQuest.txt that still has the same time is not read again.
     QHash<QString, QDateTime> knownFileTimestamps;
 
+    // True when at least one card on the board already has a job folder. Then
+    // a missing Active Jobs folder is not made again. An empty new folder
+    // would look as if the user had deleted every job in it.
+    bool cardsAlreadyHaveFolders = false;
+
     // Empty, or a folder the user picked in Settings with "Import a folder".
     // When it is set, its job folders are copied into the Active Jobs folder
     // before anything is read.
@@ -97,8 +102,19 @@ struct JobFolderLookResult {
     // the folder it uses now, and throws the result away if they differ.
     QString activeJobsFolderPath;
 
-    // False when the Active Jobs folder did not exist and could not be made.
-    bool activeJobsFolderExists = true;
+    // Whether the Active Jobs folder could be read.
+    enum class ActiveJobsFolderState {
+        // It was listed. readings holds every job folder in it.
+        WasRead,
+        // It did not exist, no card needed it yet, and it could not be made.
+        CouldNotBeMade,
+        // It is gone, and cards on the board have job folders in it. It may
+        // have been moved, or be on a drive that is not plugged in.
+        IsMissing,
+        // It is there, but the system would not list what is in it.
+        CouldNotBeRead
+    };
+    ActiveJobsFolderState folderState = ActiveJobsFolderState::WasRead;
 
     // One reading per subfolder of the Active Jobs folder, sorted by name.
     QList<JobFolderReading> readings;
@@ -146,6 +162,12 @@ public:
     // any thread, because it touches nothing but the one file.
     static bool writeQuestFile(const QString &jobFolderPath, const QString &fileText,
                                QDateTime &fileChangedTimestamp);
+
+    // True when the folder is there and the system lists what is in it. An
+    // empty list alone does not prove that, because Qt also gives an empty
+    // list for a folder it is not allowed to open. Safe to call from any
+    // thread.
+    static bool canListFolder(const QString &folderPath);
 
     // A name Windows accepts for a folder. The characters it refuses are taken
     // out, and so are trailing dots and spaces, which it quietly drops.

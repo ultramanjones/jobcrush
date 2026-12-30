@@ -23,6 +23,8 @@ struct JobQuest {
     QString foundOn;          // the site it was found on: "FlexJobs"
     QString statusText;       // one of the board's columns: "Applied"
     QString appliedOnText;    // the day the application was sent
+    QString interviewedOnText; // the day the job reached an interview
+    QString offeredOnText;    // the day the offer came
     QString payText;
     QString whereText;        // a place, or "Remote"
     QString notesText;        // may run over several lines
@@ -98,13 +100,15 @@ QString appliedOnTextFor(const QDateTime &appliedTimestamp);
 // A whole new file for a job.
 QString questTextFor(const JobQuest &quest);
 
-// Changes only the Status, Applied on and Notes lines of an existing file and
-// leaves every other line exactly as it was, including lines Job Crush does
+// Changes only the Status, Applied on, Interviewed on, Offered on and Notes
+// lines of an existing file and leaves every other line exactly as it was, including lines Job Crush does
 // not know. A line that is missing is added at the end. existingText may be
 // empty, in which case this is the same as questTextFor.
 QString questTextWithBoardChanges(const QString &existingText,
                                   const QString &statusText,
                                   const QString &appliedOnText,
+                                  const QString &interviewedOnText,
+                                  const QString &offeredOnText,
                                   const QString &notesText);
 
 } // namespace JobQuestFile

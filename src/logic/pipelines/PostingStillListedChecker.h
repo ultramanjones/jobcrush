@@ -56,6 +56,10 @@ public:
     // check, what was found. Empty before the first check.
     QString checkStatusText() const;
 
+    // Empties checkStatusText after the user has read it. The marks on the
+    // cards stay. Does nothing while a check is running.
+    void clearCheckStatus();
+
     // True when Job Crush has at least one link for this job that it can
     // check. False when it has none. The card uses this to say so. A card
     // that cannot be checked looks exactly like a card that was checked and

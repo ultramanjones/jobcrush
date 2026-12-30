@@ -16,6 +16,13 @@ struct JobApplication {
     PipelineStage pipelineStage = PipelineStage::Saved;
     QDateTime targetedTimestamp;          // when the user scouted it onto the board
     QDateTime appliedTimestamp;           // when the human actually sent it (invalid until then)
+
+    // When the card first reached Interviewing and Offer. Invalid until then.
+    // They stay set when the card moves on, so a card in Closed still shows
+    // how far the job got.
+    QDateTime interviewedTimestamp;
+    QDateTime offeredTimestamp;
+
     QString notesText;                    // the user's own running notes
 
     // How well the user's history matches this posting, 0-100, as scored by

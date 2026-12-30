@@ -31,5 +31,12 @@ struct ActiveJobFolder {
     // What the file and the card last agreed on.
     QString syncedStageText;            // the stage's storage word: "applied"
     QDateTime syncedAppliedTimestamp;
+    QDateTime syncedInterviewedTimestamp;
+    QDateTime syncedOfferedTimestamp;
     QString syncedNotesText;
+
+    // True when this folder was deleted, Job Crush asked whether to take its
+    // card off the board, and the user said to keep the card. Job Crush does
+    // not ask about it again. Set back to false if the folder returns.
+    bool userKeepsCardWithoutFolder = false;
 };

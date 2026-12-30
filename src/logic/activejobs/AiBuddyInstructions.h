@@ -36,6 +36,8 @@ inline QString instructionsFor(const QString &activeJobsFolderPath)
         "Found on: (the site, for example FlexJobs)\n"
         "Status: Scouted\n"
         "Applied on: (the day I sent it, written like 10/14/2026)\n"
+        "Interviewed on: (the day of my first interview, only if I had one)\n"
+        "Offered on: (the day they made an offer, only if they did)\n"
         "Pay: (the pay, as the posting says it)\n"
         "Where: (city and state, or Remote)\n"
         "Notes: (anything I should remember)\n"

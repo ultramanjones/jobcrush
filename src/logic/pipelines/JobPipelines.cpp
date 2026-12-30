@@ -25,6 +25,14 @@ bool stageMeansTheJobWasApplied(PipelineStage pipelineStage)
            || pipelineStage == PipelineStage::Offer;
 }
 
+// True when a stage was stamped today and the card is going back to a column
+// before it. The card was most likely dropped there by mistake.
+bool stampIsAMistakeFromToday(const QDateTime &stampedTimestamp)
+{
+    return stampedTimestamp.isValid()
+           && stampedTimestamp.date() == QDate::currentDate();
+}
+
 } // namespace
 
 JobPipelines::JobPipelines(JobApplicationRepository &applicationRepository,
@@ -223,6 +231,12 @@ qint64 JobPipelines::putOnBoardFromJobFolder(qint64 jobPostingId,
     if (stageMeansTheJobWasApplied(pipelineStage) && !appliedTimestamp.isValid()) {
         newCampaign.appliedTimestamp = QDateTime::currentDateTime();
     }
+    if (pipelineStage == PipelineStage::Interview) {
+        newCampaign.interviewedTimestamp = QDateTime::currentDateTime();
+    }
+    if (pipelineStage == PipelineStage::Offer) {
+        newCampaign.offeredTimestamp = QDateTime::currentDateTime();
+    }
 
     if (!campaignRepository.insertJobApplication(newCampaign)) {
         qWarning().noquote() << QStringLiteral(
@@ -327,6 +341,40 @@ bool JobPipelines::moveToStage(qint64 jobApplicationId, PipelineStage newPipelin
         }
     }
 
+    // The dates for Interview and Offer. The card's own values are read from
+    // before the move.
+    //  - Arriving for the first time stamps the date and time right now.
+    //  - Going back to an earlier column on the same day clears the stamp.
+    //    Closed and Escaped are not earlier columns. They are where a job
+    //    ends, so they never clear anything.
+    for (const TargetedJob &targetedJob : loadedTargetedJobs) {
+        const JobApplication &campaign = targetedJob.campaign;
+        if (campaign.jobApplicationId != jobApplicationId) {
+            continue;
+        }
+        const bool goesBeforeInterview = newPipelineStage == PipelineStage::Saved
+                                         || newPipelineStage == PipelineStage::Applied;
+        const bool goesBeforeOffer = goesBeforeInterview
+                                     || newPipelineStage == PipelineStage::Interview;
+
+        // A failed save is logged by the repository.
+        if (newPipelineStage == PipelineStage::Interview
+                && !campaign.interviewedTimestamp.isValid()) {
+            campaignRepository.updateInterviewedTimestamp(jobApplicationId,
+                                                          QDateTime::currentDateTime());
+        } else if (goesBeforeInterview
+                   && stampIsAMistakeFromToday(campaign.interviewedTimestamp)) {
+            campaignRepository.updateInterviewedTimestamp(jobApplicationId, QDateTime());
+        }
+        if (newPipelineStage == PipelineStage::Offer && !campaign.offeredTimestamp.isValid()) {
+            campaignRepository.updateOfferedTimestamp(jobApplicationId,
+                                                      QDateTime::currentDateTime());
+        } else if (goesBeforeOffer && stampIsAMistakeFromToday(campaign.offeredTimestamp)) {
+            campaignRepository.updateOfferedTimestamp(jobApplicationId, QDateTime());
+        }
+        break;
+    }
+
     loadFromDatabase();
     return true;
 }
@@ -364,6 +412,27 @@ bool JobPipelines::setAppliedDate(qint64 jobApplicationId, const QDate &appliedD
 
     loadFromDatabase();
     return true;
+}
+
+bool JobPipelines::setStageReachedDate(qint64 jobApplicationId, PipelineStage stageReached,
+                                       const QDate &reachedDate)
+{
+    if (!reachedDate.isValid()) {
+        return false;
+    }
+    // Noon, for the reason given in setAppliedDate.
+    const QDateTime reachedTimestamp(reachedDate, QTime(appliedHourOfDay, 0));
+    bool wasSaved = false;
+    if (stageReached == PipelineStage::Interview) {
+        wasSaved = campaignRepository.updateInterviewedTimestamp(jobApplicationId,
+                                                                 reachedTimestamp);
+    } else if (stageReached == PipelineStage::Offer) {
+        wasSaved = campaignRepository.updateOfferedTimestamp(jobApplicationId, reachedTimestamp);
+    }
+    if (wasSaved) {
+        loadFromDatabase();
+    }
+    return wasSaved;
 }
 
 bool JobPipelines::removeFromBoard(qint64 jobApplicationId)

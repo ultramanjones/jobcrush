@@ -107,6 +107,39 @@ Rectangle {
         }
     }
 
+    // The button that closes a message at the top of the board. It lights up
+    // when the mouse is on it, so the user can see it is a button.
+    component CloseMessageButton: Rectangle {
+        id: closeMessageButton
+
+        signal pressed()
+
+        width: 30
+        height: 30
+        radius: 6
+        color: closeMessageMouseArea.containsMouse
+            ? JobCrushTheme.accentColor : "transparent"
+        border.width: 1
+        border.color: closeMessageMouseArea.containsMouse
+            ? JobCrushTheme.accentColor : JobCrushTheme.hairlineBorderColor
+
+        Text {
+            anchors.centerIn: parent
+            text: "×"
+            color: closeMessageMouseArea.containsMouse
+                ? JobCrushTheme.onAccentTextColor : JobCrushTheme.primaryTextColor
+            font.pixelSize: JobCrushTheme.titleFontSize
+        }
+
+        MouseArea {
+            id: closeMessageMouseArea
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: closeMessageButton.pressed()
+        }
+    }
+
     readonly property list<string> stageNames:
         jobPipelineBoardViewModel ? jobPipelineBoardViewModel.stageNamesInBoardOrder() : []
 
@@ -162,11 +195,12 @@ Rectangle {
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
-        // Tall enough for the message banner when the message runs to three
+        // Tall enough for the "moved to" message when it runs to several
         // lines. Normally 78.
         height: Math.max(78, lastActionBanner.height + 16)
 
         Row {
+            id: boardTitleRow
             anchors.left: parent.left
             anchors.leftMargin: 28
             anchors.verticalCenter: parent.verticalCenter
@@ -290,63 +324,6 @@ Rectangle {
                 }
             }
 
-            // What the check is doing, or what it found. Real numbers, no
-            // spinner.
-            //
-            // The result can run long. It once filled the top of the window
-            // and spilled past the header, and none of it could be read. Now
-            // three lines show, and the rest scrolls with the mouse wheel or
-            // a drag. A scroll bar on the right shows there is more.
-            Item {
-                id: stillListedCheckBox
-
-                readonly property int linesShown: 3
-
-                anchors.verticalCenter: parent.verticalCenter
-                visible: stillListedCheckResult.text.length > 0
-                width: 460
-                height: stillListedCheckResult.lineCount > linesShown
-                    ? Math.ceil(stillListedCheckResult.implicitHeight
-                                / stillListedCheckResult.lineCount * linesShown)
-                    : stillListedCheckResult.implicitHeight
-
-                Flickable {
-                    id: stillListedCheckFlick
-                    anchors.fill: parent
-                    anchors.rightMargin: 10
-                    contentWidth: width
-                    contentHeight: stillListedCheckResult.implicitHeight
-                    clip: true
-                    interactive: contentHeight > height
-                    boundsBehavior: Flickable.StopAtBounds
-
-                    // A new result starts at the top.
-                    onContentHeightChanged: contentY = 0
-
-                    Text {
-                        id: stillListedCheckResult
-                        // Wraps instead of cutting off. The sentence says how
-                        // many jobs are gone, and a number the user cannot
-                        // read is no better than no number.
-                        width: stillListedCheckFlick.width
-                        text: jobPipelinesPage.jobPipelineBoardViewModel.stillListedCheckText
-                        textFormat: Text.PlainText
-                        color: JobCrushTheme.secondaryTextColor
-                        font.pixelSize: JobCrushTheme.smallFontSize
-                        wrapMode: Text.WordWrap
-                    }
-                }
-
-                // The same scroll bar the rest of Job Crush uses. It shows
-                // only when the text is longer than the box.
-                VerticalScrollBar {
-                    anchors.top: parent.top
-                    anchors.bottom: parent.bottom
-                    anchors.right: parent.right
-                    width: 6
-                    flickableTarget: stillListedCheckFlick
-                }
-            }
         }
 
         // What just happened. Sits up here rather than popping over the board,
@@ -358,12 +335,14 @@ Rectangle {
             anchors.rightMargin: 28
             anchors.verticalCenter: parent.verticalCenter
             visible: jobPipelinesPage.jobPipelineBoardViewModel.lastActionText.length > 0
-            // A fixed width, and the height follows the text. The sentence
-            // wraps and is always readable from start to finish. A cut-off
-            // sentence is worse than no sentence: the user can see that
-            // something happened and cannot read what.
-            width: 520
-            height: Math.max(36, lastActionLabel.implicitHeight + 20)
+            // At most 520 wide. On a narrow window it shrinks to the room left
+            // beside the title, search box and button, so it never covers
+            // them. The height follows the text. The sentence wraps and is
+            // always readable from start to finish.
+            width: Math.max(200, Math.min(520, parent.width - boardTitleRow.x
+                                               - boardTitleRow.width - 20 - 28))
+            height: Math.max(closeLastActionButton.height + 8,
+                             lastActionLabel.implicitHeight + 20)
             radius: 8
             color: JobCrushTheme.panelBackgroundColor
             border.width: 1
@@ -373,7 +352,7 @@ Rectangle {
                 id: lastActionLabel
                 anchors.left: parent.left
                 anchors.leftMargin: 14
-                anchors.right: dismissLastActionLabel.left
+                anchors.right: closeLastActionButton.left
                 anchors.rightMargin: 10
                 anchors.verticalCenter: parent.verticalCenter
                 text: jobPipelinesPage.jobPipelineBoardViewModel.lastActionText
@@ -383,22 +362,197 @@ Rectangle {
                 wrapMode: Text.WordWrap
             }
 
-            Text {
-                id: dismissLastActionLabel
+            CloseMessageButton {
+                id: closeLastActionButton
                 anchors.right: parent.right
-                anchors.rightMargin: 12
+                anchors.rightMargin: 8
                 anchors.verticalCenter: parent.verticalCenter
-                text: "×"
-                color: JobCrushTheme.mutedTextColor
-                font.pixelSize: JobCrushTheme.bodyFontSize
-
-                MouseArea {
-                    anchors.fill: parent
-                    anchors.margins: -8
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: jobPipelinesPage.jobPipelineBoardViewModel.clearLastAction()
-                }
+                onPressed: jobPipelinesPage.jobPipelineBoardViewModel.clearLastAction()
             }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Many job folders are gone at once
+    //
+    // Asks before it takes that many cards off the board. Every job is named,
+    // so the user can check the list. There is no close button: the question
+    // stays until one of the two buttons answers it.
+    // ------------------------------------------------------------------
+    Rectangle {
+        id: goneFoldersQuestionBox
+
+        // A question longer than this many lines scrolls.
+        readonly property int linesShown: 6
+
+        readonly property bool hasText: goneFoldersQuestionLabel.text.length > 0
+
+        anchors.top: boardHeader.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.leftMargin: 22
+        anchors.rightMargin: 22
+        visible: hasText
+        height: goneFoldersQuestionFlick.height + goneFoldersAnswerRow.height + 30
+        radius: 8
+        color: JobCrushTheme.panelBackgroundColor
+        border.width: 2
+        border.color: JobCrushTheme.noticeTextColor
+
+        Flickable {
+            id: goneFoldersQuestionFlick
+            anchors.top: parent.top
+            anchors.topMargin: 10
+            anchors.left: parent.left
+            anchors.leftMargin: 14
+            anchors.right: goneFoldersQuestionScrollBar.left
+            anchors.rightMargin: 10
+            // One line's height is the whole text's height divided by its
+            // number of lines. A long question shows linesShown lines.
+            height: goneFoldersQuestionLabel.lineCount > goneFoldersQuestionBox.linesShown
+                ? Math.ceil(goneFoldersQuestionLabel.implicitHeight
+                            / goneFoldersQuestionLabel.lineCount
+                            * goneFoldersQuestionBox.linesShown)
+                : goneFoldersQuestionLabel.implicitHeight
+            contentWidth: width
+            contentHeight: goneFoldersQuestionLabel.implicitHeight
+            clip: true
+            interactive: contentHeight > height
+            boundsBehavior: Flickable.StopAtBounds
+            onContentHeightChanged: contentY = 0
+
+            Text {
+                id: goneFoldersQuestionLabel
+                width: goneFoldersQuestionFlick.width
+                text: jobPipelinesPage.jobPipelineBoardViewModel.goneFoldersQuestionText
+                textFormat: Text.PlainText
+                color: JobCrushTheme.primaryTextColor
+                font.pixelSize: JobCrushTheme.smallFontSize
+                wrapMode: Text.WordWrap
+            }
+        }
+
+        VerticalScrollBar {
+            id: goneFoldersQuestionScrollBar
+            anchors.top: goneFoldersQuestionFlick.top
+            anchors.bottom: goneFoldersQuestionFlick.bottom
+            anchors.right: parent.right
+            anchors.rightMargin: 10
+            width: 14
+            flickableTarget: goneFoldersQuestionFlick
+        }
+
+        Row {
+            id: goneFoldersAnswerRow
+            anchors.left: parent.left
+            anchors.leftMargin: 14
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 10
+            spacing: 10
+
+            CardButton {
+                labelText: "Take them off the board"
+                onPressed: jobPipelinesPage.jobPipelineBoardViewModel
+                    .takeCardsWithNoFolderOffTheBoard()
+            }
+
+            CardButton {
+                labelText: "Keep the cards"
+                onPressed: jobPipelinesPage.jobPipelineBoardViewModel
+                    .keepCardsWithNoFolder()
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // What the "Are these still open?" check found
+    //
+    // This strip has its own row under the header, as wide as the board.
+    // It used to share the header's row with the "moved to" message. That
+    // message covered it, and covered its scroll bar too.
+    // ------------------------------------------------------------------
+    Rectangle {
+        id: stillListedCheckBox
+
+        // A result longer than this many lines scrolls.
+        readonly property int linesShown: 4
+
+        readonly property bool hasText: stillListedCheckResult.text.length > 0
+
+        // The space between the text and the top and bottom edges.
+        readonly property int paddingAboveAndBelow: 10
+
+        // Under the gone-folders question while that shows.
+        anchors.top: goneFoldersQuestionBox.hasText
+            ? goneFoldersQuestionBox.bottom : boardHeader.bottom
+        anchors.topMargin: goneFoldersQuestionBox.hasText ? 12 : 0
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.leftMargin: 22
+        anchors.rightMargin: 22
+        visible: hasText
+        height: Math.max(closeStillListedCheckButton.height + 8,
+                         stillListedCheckFlick.height + 2 * paddingAboveAndBelow)
+        radius: 8
+        color: JobCrushTheme.panelBackgroundColor
+        border.width: 1
+        border.color: JobCrushTheme.hairlineBorderColor
+
+        Flickable {
+            id: stillListedCheckFlick
+            anchors.left: parent.left
+            anchors.leftMargin: 14
+            anchors.right: stillListedCheckScrollBar.left
+            anchors.rightMargin: 10
+            anchors.verticalCenter: parent.verticalCenter
+            // One line's height is the whole text's height divided by its
+            // number of lines. A long result shows linesShown lines.
+            height: stillListedCheckResult.lineCount > stillListedCheckBox.linesShown
+                ? Math.ceil(stillListedCheckResult.implicitHeight
+                            / stillListedCheckResult.lineCount
+                            * stillListedCheckBox.linesShown)
+                : stillListedCheckResult.implicitHeight
+            contentWidth: width
+            contentHeight: stillListedCheckResult.implicitHeight
+            clip: true
+            interactive: contentHeight > height
+            boundsBehavior: Flickable.StopAtBounds
+
+            // A new result starts at the top.
+            onContentHeightChanged: contentY = 0
+
+            Text {
+                id: stillListedCheckResult
+                width: stillListedCheckFlick.width
+                text: jobPipelinesPage.jobPipelineBoardViewModel.stillListedCheckText
+                textFormat: Text.PlainText
+                color: JobCrushTheme.secondaryTextColor
+                font.pixelSize: JobCrushTheme.smallFontSize
+                wrapMode: Text.WordWrap
+            }
+        }
+
+        // The same scroll bar the rest of Job Crush uses. It shows only when
+        // the text is longer than the strip. It is wide so it is easy to grab.
+        VerticalScrollBar {
+            id: stillListedCheckScrollBar
+            anchors.top: stillListedCheckFlick.top
+            anchors.bottom: stillListedCheckFlick.bottom
+            anchors.right: closeStillListedCheckButton.left
+            anchors.rightMargin: 8
+            width: 14
+            flickableTarget: stillListedCheckFlick
+        }
+
+        // Hidden while a check runs, because the next count would bring the
+        // message straight back.
+        CloseMessageButton {
+            id: closeStillListedCheckButton
+            anchors.right: parent.right
+            anchors.rightMargin: 8
+            anchors.verticalCenter: parent.verticalCenter
+            visible: !jobPipelinesPage.jobPipelineBoardViewModel.stillListedCheckIsRunning
+            onPressed: jobPipelinesPage.jobPipelineBoardViewModel.clearStillListedCheck()
         }
     }
 
@@ -407,7 +561,14 @@ Rectangle {
     // ------------------------------------------------------------------
     Row {
         id: boardColumns
-        anchors.top: boardHeader.bottom
+        // Under whichever message strip is lowest. Under the header when
+        // neither strip shows.
+        anchors.top: stillListedCheckBox.hasText
+            ? stillListedCheckBox.bottom
+            : (goneFoldersQuestionBox.hasText ? goneFoldersQuestionBox.bottom
+                                              : boardHeader.bottom)
+        anchors.topMargin: stillListedCheckBox.hasText || goneFoldersQuestionBox.hasText
+            ? 12 : 0
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
@@ -998,6 +1159,49 @@ Rectangle {
 
                                     property bool isOpen: false
 
+                                    // The lettered blocks: A for applied, I
+                                    // for interviewing, O for offer. They
+                                    // show how far the job got, in whatever
+                                    // column the card is now. Each one has
+                                    // the color of its column.
+                                    Row {
+                                        id: milestoneBlocks
+                                        anchors.top: parent.top
+                                        anchors.right: parent.right
+                                        anchors.topMargin: 6
+                                        anchors.rightMargin: 6
+                                        spacing: 3
+
+                                        Repeater {
+                                            model: cardSlot.card.milestones
+
+                                            delegate: Rectangle {
+                                                id: milestoneBlock
+
+                                                required property var modelData
+
+                                                width: 17
+                                                height: 17
+                                                radius: 3
+                                                color: jobPipelinesPage.stageColorFor(
+                                                    milestoneBlock.modelData.stageName)
+
+                                                Text {
+                                                    anchors.centerIn: parent
+                                                    text: milestoneBlock.modelData.letter
+                                                    // Dark on a light block,
+                                                    // white on a dark one, so
+                                                    // the letter can be read
+                                                    // in every theme.
+                                                    color: milestoneBlock.color.hslLightness > 0.45
+                                                        ? "#101216" : "#FFFFFF"
+                                                    font.pixelSize: 12
+                                                    font.weight: Font.Black
+                                                }
+                                            }
+                                        }
+                                    }
+
                                     Column {
                                         id: cardBody
                                         anchors.top: parent.top
@@ -1007,14 +1211,22 @@ Rectangle {
                                         spacing: 4
 
                                         Text {
+                                            // Leaves room for the lettered
+                                            // blocks in the corner.
                                             width: parent.width
+                                                   - (milestoneBlocks.width > 0
+                                                          ? milestoneBlocks.width : 0)
                                             text: cardSlot.card.positionTitle
                                             textFormat: Text.PlainText
                                             color: JobCrushTheme.primaryTextColor
                                             font.pixelSize: JobCrushTheme.bodyFontSize
                                             font.weight: Font.DemiBold
                                             wrapMode: Text.Wrap
-                                            maximumLineCount: targetedJobCard.isOpen ? 4 : 2
+                                            // The blocks make the title
+                                            // narrower, so a card that has
+                                            // them gets one more line.
+                                            maximumLineCount: targetedJobCard.isOpen
+                                                ? 4 : (milestoneBlocks.width > 0 ? 3 : 2)
                                             elide: Text.ElideRight
                                         }
 

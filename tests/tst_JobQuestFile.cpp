@@ -147,7 +147,7 @@ private slots:
             "Pay: 120k\r\n");
         const QString newText = JobQuestFile::questTextWithBoardChanges(
             existingText, QStringLiteral("Interview"), QStringLiteral("10/14/2026"),
-            QStringLiteral("new note"));
+            QStringLiteral("10/20/2026"), QString(), QStringLiteral("new note"));
         QCOMPARE(newText, QStringLiteral(
             "Quest created by: ChatGPT\r\n"
             "Company: Acme\r\n"
@@ -156,7 +156,8 @@ private slots:
             "Recruiter phone: 555-0100\r\n"
             "Notes: new note\r\n"
             "Pay: 120k\r\n"
-            "Applied on: 10/14/2026\r\n"));
+            "Applied on: 10/14/2026\r\n"
+            "Interviewed on: 10/20/2026\r\n"));
     }
 
     // A notes line that starts like a field ("Status: ...") is written with

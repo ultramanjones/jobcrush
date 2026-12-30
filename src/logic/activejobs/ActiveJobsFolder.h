@@ -15,6 +15,7 @@
 #include "JobQuestFile.h"
 
 class ActiveJobFolderRepository;
+class CampaignRemover;
 class JobPipelines;
 class JobPostingRepository;
 struct TargetedJob;
@@ -42,7 +43,14 @@ struct TargetedJob;
 //
 // If both change at once, the newest change wins.
 //
-// What it never does: delete anything. A folder the user deletes is not made
+//  - When a job folder is deleted, its card comes off the board, and the job
+//    is hidden in Discoveries so a search does not bring it back. An outside
+//    AI can take a job off the board this way. If more than
+//    mostCardsRemovedWithoutAsking folders are gone, the user is asked first.
+//    If the whole Active Jobs folder is missing or cannot be read, no card is
+//    taken off.
+//
+// It never deletes a file or a folder. A folder the user deletes is not made
 // again, and a card taken off the board leaves its folder where it is.
 //
 // Reading hundreds of folders takes time, so the work runs in three steps,
@@ -61,7 +69,12 @@ public:
     ActiveJobsFolder(JobPipelines &pipelines,
                      JobPostingRepository &postingRepository,
                      ActiveJobFolderRepository &activeJobFolderRepository,
+                     CampaignRemover &campaignRemover,
                      QObject *parent = nullptr);
+
+    // How many job folders may be gone before Job Crush asks the user about
+    // their cards. Up to this many, the cards come off without a question.
+    static constexpr int mostCardsRemovedWithoutAsking = 5;
 
     // Stops the background thread. Waits for the folder it is copying or
     // reading right now to finish, so no file is left half copied.
@@ -137,7 +150,28 @@ public:
     // look runs as soon as it is done.
     void lookAtEveryJobFolder();
 
+    // The cards Job Crush is asking about, because many job folders are gone
+    // at once. Each one is written "Company - Title". Empty when there is no
+    // question.
+    QStringList cardsWaitingForAnAnswer() const;
+
+    // The user's answer: take those cards off the board. A card whose folder
+    // has come back stays. Returns false, with the reason in reasonText, when
+    // Job Crush cannot do it right now. The question then stays.
+    bool takeCardsWithNoFolderOffTheBoard(QString &reasonText);
+
+    // The user's answer: keep those cards. Their folders are not made again,
+    // and Job Crush does not ask about them again.
+    bool keepCardsWithNoFolder(QString &reasonText);
+
 signals:
+    // cardsWaitingForAnAnswer changed.
+    void cardsWaitingForAnAnswerChanged();
+
+    // Cards came off the board because their job folders are gone. Each one
+    // is written "Company - Title".
+    void cardsTakenOffTheBoard(const QStringList &cardNames);
+
     void folderPathChanged();
 
     // Something about the folder changed: the count, the problems, or the
@@ -166,6 +200,13 @@ private:
         // Cards are getting job folders, a slice at a time.
         MakingJobFolders
     };
+
+    // Moves an Interviewed on or Offered on date from a file to its card.
+    // dateText is the file's line, and syncedTimestamp is the date the file
+    // and the card last agreed on. An empty line changes nothing, because the
+    // file has not said anything about the date.
+    void followStageDate(qint64 jobApplicationId, PipelineStage stageReached,
+                         const QString &dateText, QDateTime &syncedTimestamp);
 
     // The watcher saw a change. Starts the one-second wait again.
     void somethingChangedOnDisk();
@@ -202,6 +243,28 @@ private:
 
     // Puts one reading on the board.
     void followOneReading(const JobFolderReading &reading);
+
+    // Runs between step 2 and step 3. Finds every card whose job folder is
+    // gone. Takes the cards off the board when there are few, and asks the
+    // user when there are many. It runs after every reading was followed, so
+    // a renamed folder is already tied to its card again.
+    void handleCardsWhoseFolderIsGone();
+
+    // Takes these cards off the board, hides their jobs in Discoveries, and
+    // forgets their folder links. Returns the names of the cards that came off.
+    QStringList takeOffTheBoard(const QList<qint64> &jobApplicationIds);
+
+    // Replaces the list of cards the user is asked about.
+    void setCardsWaitingForAnAnswer(const QList<qint64> &jobApplicationIds);
+
+    // Drops cards that are not on the board any more from the question.
+    void forgetWaitingCardsThatLeftTheBoard();
+
+    // True when the folder this link names is on the disk.
+    bool jobFolderIsThere(const ActiveJobFolder &link) const;
+
+    // True when at least one card on the board has a job folder link.
+    bool anyCardHasAFolderLink() const;
 
     // Step 3. Makes job folders until the slice time runs out, then asks the
     // event loop to call it again. Finishes after the last card.
@@ -276,6 +339,7 @@ private:
     JobPipelines &board;
     JobPostingRepository &postingRepository;
     ActiveJobFolderRepository &linkRepository;
+    CampaignRemover &cardRemover;
 
     // The folder the user picked. Empty means the default folder.
     QString chosenFolderPath;
@@ -328,7 +392,15 @@ private:
     int jobsAddedThisLook = 0;
     int jobsChangedThisLook = 0;
     int questFilesWrittenAgainThisLook = 0;
+    int cardsTakenOffThisLook = 0;
+
+    // True when a folder that is not tied to a card could not be read. It may
+    // be a renamed job folder, so no card is taken off in this look.
+    bool unknownFolderCouldNotBeRead = false;
     QStringList problemsThisLook;
+
+    // The cards the user is being asked about. See cardsWaitingForAnAnswer.
+    QList<qint64> waitingCardIds;
 
     // What the last look found, for the Settings page.
     int jobFoldersSeen = 0;

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <QList>
+
 #include "../../model/JobApplicationRepository.h"
 #include "JobPipelines.h"
 
@@ -28,6 +30,22 @@ public:
         }
         jobPipelines.loadFromDatabase();
         return true;
+    }
+
+    // Takes several campaigns off the board, then reads the board in once.
+    // Returns the ids that were removed. The repository logs any that were not.
+    QList<qint64> removeCampaigns(const QList<qint64> &jobApplicationIds)
+    {
+        QList<qint64> removedIds;
+        for (const qint64 jobApplicationId : jobApplicationIds) {
+            if (jobApplicationRepository.removeJobApplication(jobApplicationId)) {
+                removedIds.append(jobApplicationId);
+            }
+        }
+        if (!removedIds.isEmpty()) {
+            jobPipelines.loadFromDatabase();
+        }
+        return removedIds;
     }
 
 private:

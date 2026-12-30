@@ -45,6 +45,11 @@ class JobPipelineBoardViewModel : public QObject {
     Q_PROPERTY(QString stillListedCheckText READ stillListedCheckText
                    NOTIFY stillListedCheckChanged)
 
+    // The question the board asks when many job folders are gone at once, with
+    // the name of every card it is about. Empty when there is no question.
+    Q_PROPERTY(QString goneFoldersQuestionText READ goneFoldersQuestionText
+                   NOTIFY goneFoldersQuestionChanged)
+
     // The search box over the board. When it has text, every column shows
     // only the cards whose company or job title contains that text. Upper
     // and lower case do not matter. Empty shows every card.
@@ -64,6 +69,7 @@ public:
     QString lastActionText() const;
     bool stillListedCheckIsRunning() const;
     QString stillListedCheckText() const;
+    QString goneFoldersQuestionText() const;
     QString filterText() const;
     void setFilterText(const QString &newFilterText);
 
@@ -162,6 +168,14 @@ public:
 
     Q_INVOKABLE void clearLastAction();
 
+    // The user has read what the "Are these still open?" check found and
+    // closes the message.
+    Q_INVOKABLE void clearStillListedCheck();
+
+    // The two answers to goneFoldersQuestionText.
+    Q_INVOKABLE void takeCardsWithNoFolderOffTheBoard();
+    Q_INVOKABLE void keepCardsWithNoFolder();
+
     // Asks each employer's board whether the jobs on this board are still
     // listed. Cards whose job is gone get a note. Nothing is removed.
     Q_INVOKABLE void checkWhichJobsAreStillListed();
@@ -178,6 +192,7 @@ signals:
     void boardChanged();
     void lastActionChanged();
     void stillListedCheckChanged();
+    void goneFoldersQuestionChanged();
 
 private:
     void setLastActionText(const QString &text);

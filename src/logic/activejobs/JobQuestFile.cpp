@@ -14,7 +14,8 @@ constexpr int appliedHourOfDayForTypedDates = 12;
 
 // The fields, as the reader knows them.
 enum class QuestField {
-    CreatedBy, Company, Title, Link, FoundOn, Status, AppliedOn, Pay, Where, Notes,
+    CreatedBy, Company, Title, Link, FoundOn, Status, AppliedOn, InterviewedOn, OfferedOn,
+    Pay, Where, Notes,
     NotAField
 };
 
@@ -35,6 +36,8 @@ const QList<FieldName> &fieldsInWritingOrder()
         { QuestField::FoundOn,   QStringLiteral("Found on") },
         { QuestField::Status,    QStringLiteral("Status") },
         { QuestField::AppliedOn, QStringLiteral("Applied on") },
+        { QuestField::InterviewedOn, QStringLiteral("Interviewed on") },
+        { QuestField::OfferedOn, QStringLiteral("Offered on") },
         { QuestField::Pay,       QStringLiteral("Pay") },
         { QuestField::Where,     QStringLiteral("Where") },
         { QuestField::Notes,     QStringLiteral("Notes") },
@@ -73,6 +76,12 @@ QuestField fieldNamed(const QString &lineName)
         { QStringLiteral("applied on"),       QuestField::AppliedOn },
         { QStringLiteral("date applied"),     QuestField::AppliedOn },
         { QStringLiteral("applied"),          QuestField::AppliedOn },
+        { QStringLiteral("interviewed on"),   QuestField::InterviewedOn },
+        { QStringLiteral("interview on"),     QuestField::InterviewedOn },
+        { QStringLiteral("interview date"),   QuestField::InterviewedOn },
+        { QStringLiteral("offered on"),       QuestField::OfferedOn },
+        { QStringLiteral("offer on"),         QuestField::OfferedOn },
+        { QStringLiteral("offer date"),       QuestField::OfferedOn },
         { QStringLiteral("pay"),              QuestField::Pay },
         { QStringLiteral("salary"),           QuestField::Pay },
         { QStringLiteral("where"),            QuestField::Where },
@@ -119,6 +128,8 @@ QString *fieldInQuest(JobQuest &quest, QuestField field)
     case QuestField::FoundOn:   return &quest.foundOn;
     case QuestField::Status:    return &quest.statusText;
     case QuestField::AppliedOn: return &quest.appliedOnText;
+    case QuestField::InterviewedOn: return &quest.interviewedOnText;
+    case QuestField::OfferedOn: return &quest.offeredOnText;
     case QuestField::Pay:       return &quest.payText;
     case QuestField::Where:     return &quest.whereText;
     case QuestField::Notes:     return &quest.notesText;
@@ -256,6 +267,20 @@ ReadResult readQuestText(const QString &fileText)
                            "a date. Write it like 10/14/2026.")
                 .arg(quest.appliedOnText));
     }
+    if (!quest.interviewedOnText.isEmpty()
+            && !readAppliedOn(quest.interviewedOnText, QDate::currentDate(), dateRead)) {
+        result.problemSentences.append(
+            QStringLiteral("Interviewed on says \"%1\". Job Crush could not read that as "
+                           "a date. Write it like 10/14/2026.")
+                .arg(quest.interviewedOnText));
+    }
+    if (!quest.offeredOnText.isEmpty()
+            && !readAppliedOn(quest.offeredOnText, QDate::currentDate(), dateRead)) {
+        result.problemSentences.append(
+            QStringLiteral("Offered on says \"%1\". Job Crush could not read that as "
+                           "a date. Write it like 10/14/2026.")
+                .arg(quest.offeredOnText));
+    }
 
     result.hasWhatTheBoardNeeds = !quest.companyName.isEmpty()
                                   && !quest.positionTitle.isEmpty();
@@ -368,12 +393,16 @@ QString questTextFor(const JobQuest &quest)
 QString questTextWithBoardChanges(const QString &existingText,
                                   const QString &statusText,
                                   const QString &appliedOnText,
+                                  const QString &interviewedOnText,
+                                  const QString &offeredOnText,
                                   const QString &notesText)
 {
     if (existingText.trimmed().isEmpty()) {
         JobQuest quest;
         quest.statusText = statusText;
         quest.appliedOnText = appliedOnText;
+        quest.interviewedOnText = interviewedOnText;
+        quest.offeredOnText = offeredOnText;
         quest.notesText = notesText;
         return questTextFor(quest);
     }
@@ -390,12 +419,14 @@ QString questTextWithBoardChanges(const QString &existingText,
     QList<BoardField> boardFields = {
         { QuestField::Status,    QStringLiteral("Status"),     statusText },
         { QuestField::AppliedOn, QStringLiteral("Applied on"), appliedOnText },
+        { QuestField::InterviewedOn, QStringLiteral("Interviewed on"), interviewedOnText },
+        { QuestField::OfferedOn, QStringLiteral("Offered on"), offeredOnText },
         { QuestField::Notes,     QStringLiteral("Notes"),      notesText },
     };
 
     // Walks the old file one line at a time and builds the new one:
-    //   - A Status, Applied on or Notes line is replaced by the board's
-    //     value. The lines with no name that follow it belonged to its old
+    //   - A Status, Applied on, Interviewed on, Offered on or Notes line is
+    //     replaced by the board's value. The lines with no name that follow it belonged to its old
     //     value, so they are skipped until the next named line or blank
     //     line. A second copy of the same line is dropped.
     //   - Any other named line is kept as it is.

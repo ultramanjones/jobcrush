@@ -18,6 +18,7 @@
 #include "logic/activejobs/JobQuestFile.h"
 #include "logic/aiapps/AiAppRequests.h"
 #include "logic/aiapps/AiAppTools.h"
+#include "logic/pipelines/CampaignRemover.h"
 #include "logic/pipelines/JobPipelines.h"
 
 namespace {
@@ -72,6 +73,7 @@ private:
     std::unique_ptr<JobApplicationRepository> applicationRepository;
     std::unique_ptr<ActiveJobFolderRepository> linkRepository;
     std::unique_ptr<JobPipelines> board;
+    std::unique_ptr<CampaignRemover> campaignRemover;
     std::unique_ptr<ActiveJobsFolder> activeJobs;
 
     // The path of the JobQuest.txt file inside one job folder.
@@ -85,6 +87,40 @@ private:
     void waitForFolderWork()
     {
         QTRY_VERIFY_WITH_TIMEOUT(!activeJobs->isBusyWithFolders(), 30000);
+    }
+
+    // Builds ActiveJobsFolder. Calling it a second time is like closing Job
+    // Crush and opening it again: the same database, the same folder.
+    void makeActiveJobs()
+    {
+        activeJobs = std::make_unique<ActiveJobsFolder>(*board, *postingRepository,
+                                                        *linkRepository, *campaignRemover);
+        activeJobs->loadFromSettings();
+    }
+
+    // Writes this many job folders: "Company 0 - Qt Dev" and so on.
+    void writeJobFolders(int folderCount)
+    {
+        for (int jobNumber = 0; jobNumber < folderCount; ++jobNumber) {
+            writeTextFile(questPath(QStringLiteral("Company %1 - Qt Dev").arg(jobNumber)),
+                          QStringLiteral("Company: Company %1\nTitle: Qt Dev\nStatus: Scouted\n")
+                              .arg(jobNumber));
+        }
+    }
+
+    // Deletes the first folderCount folders writeJobFolders made.
+    void deleteJobFolders(int folderCount)
+    {
+        for (int jobNumber = 0; jobNumber < folderCount; ++jobNumber) {
+            QVERIFY(QDir(QDir(activeJobsPath).filePath(
+                             QStringLiteral("Company %1 - Qt Dev").arg(jobNumber)))
+                        .removeRecursively());
+        }
+    }
+
+    int jobFoldersOnDisk() const
+    {
+        return int(QDir(activeJobsPath).entryList(QDir::Dirs | QDir::NoDotAndDotDot).count());
     }
 
     void startAndWait()
@@ -148,6 +184,7 @@ private slots:
         // Tear down in reverse order of building, then let go of the
         // connection name so the next database can use it.
         activeJobs.reset();
+        campaignRemover.reset();
         board.reset();
         linkRepository.reset();
         applicationRepository.reset();
@@ -169,9 +206,8 @@ private slots:
         board = std::make_unique<JobPipelines>(*applicationRepository, *postingRepository,
                                                *postingSourceRepository);
         board->loadFromDatabase();
-        activeJobs = std::make_unique<ActiveJobsFolder>(*board, *postingRepository,
-                                                        *linkRepository);
-        activeJobs->loadFromSettings();
+        campaignRemover = std::make_unique<CampaignRemover>(*applicationRepository, *board);
+        makeActiveJobs();
     }
 
     void aNewFolderPutsAJobOnTheBoard()
@@ -368,6 +404,269 @@ private slots:
         QVERIFY(board->moveToStage(cardId, PipelineStage::Applied));
         QVERIFY(!QFile::exists(filePath));
         QCOMPARE(QDir(activeJobsPath).entryList(QDir::Dirs | QDir::NoDotAndDotDot).count(), 0);
+    }
+
+    // --- Interviewed on and Offered on -------------------------------------
+
+    void interviewAndOfferDatesStayWhenTheCardCloses()
+    {
+        const QString filePath = questPath(QStringLiteral("Acme - Qt Dev"));
+        writeTextFile(filePath, QStringLiteral("Company: Acme\nTitle: Qt Dev\nStatus: Scouted\n"));
+        startAndWait();
+        const qint64 cardId = onlyCard().campaign.jobApplicationId;
+        QVERIFY(!onlyCard().campaign.interviewedTimestamp.isValid());
+
+        QVERIFY(board->moveToStage(cardId, PipelineStage::Applied));
+        QVERIFY(!onlyCard().campaign.interviewedTimestamp.isValid());
+        QVERIFY(board->moveToStage(cardId, PipelineStage::Interview));
+        QVERIFY(onlyCard().campaign.interviewedTimestamp.isValid());
+        QVERIFY(!onlyCard().campaign.offeredTimestamp.isValid());
+        QVERIFY(board->moveToStage(cardId, PipelineStage::Offer));
+        QVERIFY(board->moveToStage(cardId, PipelineStage::Closed));
+
+        QVERIFY(onlyCard().campaign.appliedTimestamp.isValid());
+        QVERIFY(onlyCard().campaign.interviewedTimestamp.isValid());
+        QVERIFY(onlyCard().campaign.offeredTimestamp.isValid());
+        const QString fileText = readTextFile(filePath);
+        QVERIFY2(fileText.contains(QStringLiteral("Interviewed on: ")), qPrintable(fileText));
+        QVERIFY2(fileText.contains(QStringLiteral("Offered on: ")), qPrintable(fileText));
+    }
+
+    void aCardDroppedInInterviewingByMistakeLosesTheDate()
+    {
+        const QString filePath = questPath(QStringLiteral("Acme - Qt Dev"));
+        writeTextFile(filePath, QStringLiteral(
+            "Company: Acme\nTitle: Qt Dev\nStatus: Applied\nApplied on: 10/1/2026\n"));
+        startAndWait();
+        const qint64 cardId = onlyCard().campaign.jobApplicationId;
+        QVERIFY(board->moveToStage(cardId, PipelineStage::Interview));
+        QVERIFY(board->moveToStage(cardId, PipelineStage::Applied));
+        QVERIFY(!onlyCard().campaign.interviewedTimestamp.isValid());
+        QVERIFY(!readTextFile(filePath).contains(QStringLiteral("Interviewed on")));
+
+        // An interview from another day is not a mistake. It stays.
+        QVERIFY(board->setStageReachedDate(cardId, PipelineStage::Interview, QDate(2026, 10, 9)));
+        QVERIFY(board->moveToStage(cardId, PipelineStage::Applied));
+        QCOMPARE(onlyCard().campaign.interviewedTimestamp.date(), QDate(2026, 10, 9));
+    }
+
+    void anAiAddingAnInterviewDateToAClosedJobReachesTheCard()
+    {
+        const QString filePath = questPath(QStringLiteral("Acme - Qt Dev"));
+        const QString closedText = QStringLiteral(
+            "Company: Acme\nTitle: Qt Dev\nStatus: Closed\nApplied on: 10/1/2026\n");
+        writeTextFile(filePath, closedText);
+        startAndWait();
+        QVERIFY(!onlyCard().campaign.interviewedTimestamp.isValid());
+
+        writeTextFile(filePath, closedText + QStringLiteral("Interviewed on: 10/9/2026\n"));
+        markChangedLater(filePath, 5);
+        lookAndWait();
+        QCOMPARE(onlyCard().campaign.pipelineStage, PipelineStage::Closed);
+        QCOMPARE(onlyCard().campaign.interviewedTimestamp.date(), QDate(2026, 10, 9));
+
+        // Dropping the line later does not wipe the date.
+        writeTextFile(filePath, closedText);
+        markChangedLater(filePath, 10);
+        lookAndWait();
+        QCOMPARE(onlyCard().campaign.interviewedTimestamp.date(), QDate(2026, 10, 9));
+    }
+
+    void aNewFolderKeepsItsInterviewDate()
+    {
+        writeTextFile(questPath(QStringLiteral("Acme - Qt Dev")), QStringLiteral(
+            "Company: Acme\nTitle: Qt Dev\nStatus: Interviewing\nApplied on: 10/1/2026\n"
+            "Interviewed on: 10/9/2026\n"));
+        startAndWait();
+        QCOMPARE(onlyCard().campaign.interviewedTimestamp.date(), QDate(2026, 10, 9));
+        QVERIFY(activeJobs->folderProblemSentences().isEmpty());
+    }
+
+    void anEscapedFolderGetsNoAppliedDate()
+    {
+        writeTextFile(questPath(QStringLiteral("Acme - Qt Dev")),
+                      QStringLiteral("Company: Acme\nTitle: Qt Dev\nStatus: Escaped\n"));
+        startAndWait();
+        QCOMPARE(onlyCard().campaign.pipelineStage, PipelineStage::Escaped);
+        QVERIFY(!onlyCard().campaign.appliedTimestamp.isValid());
+    }
+
+    // --- A deleted folder takes its card off the board ---------------------
+
+    void aDeletedFolderTakesItsCardOffTheBoard()
+    {
+        writeJobFolders(3);
+        startAndWait();
+        QCOMPARE(board->everyTargetedJob().count(), 3);
+
+        QSignalSpy takenOffSpy(activeJobs.get(), &ActiveJobsFolder::cardsTakenOffTheBoard);
+        deleteJobFolders(1);
+        lookAndWait();
+
+        // The card is gone, not in Closed. The other two stay.
+        QCOMPARE(board->everyTargetedJob().count(), 2);
+        for (const TargetedJob &card : board->everyTargetedJob()) {
+            QVERIFY(card.posting.companyName != QStringLiteral("Company 0"));
+            QCOMPARE(card.campaign.pipelineStage, PipelineStage::Saved);
+        }
+        QCOMPARE(takenOffSpy.count(), 1);
+        QCOMPARE(takenOffSpy.first().at(0).toStringList(),
+                 QStringList { QStringLiteral("Company 0 - Qt Dev") });
+        QVERIFY(activeJobs->cardsWaitingForAnAnswer().isEmpty());
+
+        // The job is hidden in Discoveries, and the folder is not made again.
+        QCOMPARE(postingRepository->loadRemovedJobPostings().count(), 1);
+        lookAndWait();
+        QCOMPARE(jobFoldersOnDisk(), 2);
+    }
+
+    void aFolderDeletedWhileJobCrushIsOpenIsNoticed()
+    {
+        // No look is asked for here. The disk watcher has to see the change.
+        writeJobFolders(2);
+        startAndWait();
+        deleteJobFolders(1);
+        QTRY_COMPARE_WITH_TIMEOUT(board->everyTargetedJob().count(), 1, 10000);
+    }
+
+    void aFolderDeletedWhileJobCrushWasClosedTakesItsCardOff()
+    {
+        writeJobFolders(2);
+        startAndWait();
+        activeJobs.reset();
+        deleteJobFolders(1);
+        makeActiveJobs();
+        startAndWait();
+        QCOMPARE(board->everyTargetedJob().count(), 1);
+        QCOMPARE(jobFoldersOnDisk(), 1);
+    }
+
+    void aFolderPutBackBringsItsJobBack()
+    {
+        writeJobFolders(1);
+        startAndWait();
+        const QString folderPath = QDir(activeJobsPath).filePath(QStringLiteral("Company 0 - Qt Dev"));
+        const QString heldPath = QDir(workFolder.path()).filePath(
+            QStringLiteral("Held %1").arg(QDateTime::currentMSecsSinceEpoch()));
+        QVERIFY(QDir().rename(folderPath, heldPath));
+        lookAndWait();
+        QCOMPARE(board->everyTargetedJob().count(), 0);
+
+        // The same folder with the same file time, as the Recycle Bin gives back.
+        QVERIFY(QDir().rename(heldPath, folderPath));
+        lookAndWait();
+        QCOMPARE(board->everyTargetedJob().count(), 1);
+    }
+
+    void aMissingActiveJobsFolderRemovesNothing()
+    {
+        writeJobFolders(3);
+        startAndWait();
+
+        const QString movedPath = activeJobsPath + QStringLiteral(" moved");
+        QVERIFY(QDir().rename(activeJobsPath, movedPath));
+        lookAndWait();
+        QCOMPARE(board->everyTargetedJob().count(), 3);
+        QVERIFY(activeJobs->cardsWaitingForAnAnswer().isEmpty());
+        QVERIFY2(activeJobs->lastLookText().contains(QStringLiteral("is missing")),
+                 qPrintable(activeJobs->lastLookText()));
+        // An empty new folder would make every job look deleted.
+        QVERIFY(!QDir(activeJobsPath).exists());
+
+        // The same after Job Crush is closed and opened again.
+        makeActiveJobs();
+        startAndWait();
+        QCOMPARE(board->everyTargetedJob().count(), 3);
+        QVERIFY(!QDir(activeJobsPath).exists());
+
+        // The folder comes back, and everything is as it was.
+        QVERIFY(QDir().rename(movedPath, activeJobsPath));
+        lookAndWait();
+        QCOMPARE(board->everyTargetedJob().count(), 3);
+        QCOMPARE(jobFoldersOnDisk(), 3);
+    }
+
+    void anActiveJobsFolderThatCannotBeReadRemovesNothing()
+    {
+        // A plain file where the folder should be. It is there, and it cannot
+        // be listed. This works the same on Windows and Linux.
+        const QString filePath = QDir(workFolder.path()).filePath(
+            QStringLiteral("not a folder %1").arg(QDateTime::currentMSecsSinceEpoch()));
+        writeTextFile(filePath, QStringLiteral("x"));
+        QVERIFY(!JobFolderReader::canListFolder(filePath));
+        QVERIFY(JobFolderReader::canListFolder(workFolder.path()));
+
+        writeJobFolders(2);
+        startAndWait();
+        QVERIFY(QDir(activeJobsPath).removeRecursively());
+        writeTextFile(activeJobsPath, QStringLiteral("x"));
+        lookAndWait();
+        QCOMPARE(board->everyTargetedJob().count(), 2);
+        QVERIFY(activeJobs->cardsWaitingForAnAnswer().isEmpty());
+    }
+
+    void manyDeletedFoldersAskFirstAndYesTakesThemOff()
+    {
+        const int deletedCount = ActiveJobsFolder::mostCardsRemovedWithoutAsking + 1;
+        writeJobFolders(deletedCount + 2);
+        startAndWait();
+        deleteJobFolders(deletedCount);
+        lookAndWait();
+
+        // Nothing comes off until the user answers.
+        QCOMPARE(board->everyTargetedJob().count(), deletedCount + 2);
+        QCOMPARE(activeJobs->cardsWaitingForAnAnswer().count(), deletedCount);
+
+        // One folder comes back before the answer. Its card stays, and the
+        // rest still wait, although few enough are left to remove unasked.
+        writeTextFile(questPath(QStringLiteral("Company 0 - Qt Dev")),
+                      QStringLiteral("Company: Company 0\nTitle: Qt Dev\nStatus: Scouted\n"));
+        lookAndWait();
+        QCOMPARE(board->everyTargetedJob().count(), deletedCount + 2);
+        QCOMPARE(activeJobs->cardsWaitingForAnAnswer().count(), deletedCount - 1);
+
+        QString reasonText;
+        QVERIFY2(activeJobs->takeCardsWithNoFolderOffTheBoard(reasonText), qPrintable(reasonText));
+        QCOMPARE(board->everyTargetedJob().count(), 3);
+        QVERIFY(activeJobs->cardsWaitingForAnAnswer().isEmpty());
+        lookAndWait();
+        QCOMPARE(jobFoldersOnDisk(), 3);
+    }
+
+    void manyDeletedFoldersAskFirstAndNoKeepsTheCards()
+    {
+        const int deletedCount = ActiveJobsFolder::mostCardsRemovedWithoutAsking + 1;
+        writeJobFolders(deletedCount);
+        startAndWait();
+        deleteJobFolders(deletedCount);
+        lookAndWait();
+        QCOMPARE(activeJobs->cardsWaitingForAnAnswer().count(), deletedCount);
+
+        QString reasonText;
+        QVERIFY(activeJobs->keepCardsWithNoFolder(reasonText));
+        QCOMPARE(board->everyTargetedJob().count(), deletedCount);
+
+        // It does not ask again, even after a restart, and makes no folders.
+        makeActiveJobs();
+        startAndWait();
+        QCOMPARE(board->everyTargetedJob().count(), deletedCount);
+        QVERIFY(activeJobs->cardsWaitingForAnAnswer().isEmpty());
+        QCOMPARE(jobFoldersOnDisk(), 0);
+    }
+
+    void theQuestionIsNotAnsweredWhileTheFolderIsMissing()
+    {
+        const int deletedCount = ActiveJobsFolder::mostCardsRemovedWithoutAsking + 1;
+        writeJobFolders(deletedCount);
+        startAndWait();
+        deleteJobFolders(deletedCount);
+        lookAndWait();
+        QVERIFY(QDir().rmdir(activeJobsPath));
+
+        QString reasonText;
+        QVERIFY(!activeJobs->takeCardsWithNoFolderOffTheBoard(reasonText));
+        QCOMPARE(board->everyTargetedJob().count(), deletedCount);
+        QCOMPARE(activeJobs->cardsWaitingForAnAnswer().count(), deletedCount);
     }
 
     void importReadsTheOlderLayoutAndLeavesTheOriginalAlone()

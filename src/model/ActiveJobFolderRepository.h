@@ -24,6 +24,9 @@ public:
     // Replaces every field of an existing link.
     bool updateActiveJobFolder(const ActiveJobFolder &activeJobFolder);
 
+    // Forgets one link.
+    bool removeActiveJobFolder(qint64 activeJobFolderId);
+
     // Forgets every link. Used when the user picks a different Active Jobs
     // folder: the old folder names mean nothing inside the new one.
     bool removeAllActiveJobFolders();

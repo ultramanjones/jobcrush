@@ -12,6 +12,7 @@
 #include "../../model/ActiveJobFolderRepository.h"
 #include "../../model/JobPostingRepository.h"
 #include "../jobscout/DuplicateJobDetector.h"
+#include "../pipelines/CampaignRemover.h"
 #include "../pipelines/JobPipelines.h"
 #include "AiBuddyInstructions.h"
 #include "OlderJobFolderReader.h"
@@ -82,16 +83,25 @@ QDate appliedDayOf(const QDateTime &appliedTimestamp)
 // longer than the work.
 constexpr qint64 millisecondsOfWorkPerSlice = 150;
 
+// How a card is named in a message: "Company - Title".
+QString cardNameFor(const TargetedJob &targetedJob)
+{
+    return targetedJob.posting.companyName + QStringLiteral(" - ")
+           + targetedJob.posting.positionTitle;
+}
+
 } // namespace
 
 ActiveJobsFolder::ActiveJobsFolder(JobPipelines &pipelines,
                                    JobPostingRepository &postingRepositoryToUse,
                                    ActiveJobFolderRepository &activeJobFolderRepository,
+                                   CampaignRemover &campaignRemover,
                                    QObject *parent)
     : QObject(parent)
     , board(pipelines)
     , postingRepository(postingRepositoryToUse)
     , linkRepository(activeJobFolderRepository)
+    , cardRemover(campaignRemover)
 {
     waitForWritingToStop.setSingleShot(true);
     waitForWritingToStop.setInterval(quietMillisecondsBeforeReading);
@@ -150,7 +160,11 @@ QString ActiveJobsFolder::folderPath() const
 void ActiveJobsFolder::startKeepingTheBoardAndFolderTheSame()
 {
     hasStarted = true;
-    if (!QDir().mkpath(folderPath())) {
+
+    // If cards already have job folders, then a missing Active Jobs folder is
+    // not made here. JobFolderReader sees that it is missing and says so.
+    links = linkRepository.loadAllActiveJobFolders();
+    if (!anyCardHasAFolderLink() && !QDir().mkpath(folderPath())) {
         lastLookSentence = QStringLiteral(
             "Job Crush could not make the Active Jobs folder at %1. Pick a different "
             "folder in Settings.").arg(QDir::toNativeSeparators(folderPath()));
@@ -191,6 +205,7 @@ bool ActiveJobsFolder::setFolderPath(const QString &newFolderPath, QString &reas
     // they belong to.
     linkRepository.removeAllActiveJobFolders();
     links.clear();
+    setCardsWaitingForAnAnswer({});
 
     chosenFolderPath = cleanPath;
     QSettings settings;
@@ -298,6 +313,7 @@ void ActiveJobsFolder::startFolderWork(const QString &importFromFolderPath)
     JobFolderLookRequest lookRequest;
     lookRequest.activeJobsFolderPath = folderPath();
     lookRequest.importFromFolderPath = importFromFolderPath;
+    lookRequest.cardsAlreadyHaveFolders = anyCardHasAFolderLink();
     for (const ActiveJobFolder &link : std::as_const(links)) {
         if (link.fileChangedTimestamp.isValid()) {
             lookRequest.knownFileTimestamps.insert(link.folderName.toLower(),
@@ -345,13 +361,33 @@ void ActiveJobsFolder::whenEveryJobFolderIsRead(int requestNumber,
     jobsAddedThisLook = 0;
     jobsChangedThisLook = 0;
     questFilesWrittenAgainThisLook = 0;
+    cardsTakenOffThisLook = 0;
+    unknownFolderCouldNotBeRead = false;
     problemsThisLook.clear();
 
-    if (!lookResult.activeJobsFolderExists) {
+    using FolderState = JobFolderLookResult::ActiveJobsFolderState;
+    if (lookResult.folderState != FolderState::WasRead) {
         pendingLook.readings.clear();
-        lastLookSentence = QStringLiteral(
-            "Job Crush could not make the Active Jobs folder at %1. Pick a different "
-            "folder in Settings.").arg(QDir::toNativeSeparators(lookResult.activeJobsFolderPath));
+        const QString shownPath = QDir::toNativeSeparators(lookResult.activeJobsFolderPath);
+        switch (lookResult.folderState) {
+        case FolderState::IsMissing:
+            lastLookSentence = QStringLiteral(
+                "Your Active Jobs folder is missing from %1. No cards were taken off your "
+                "board. Put the folder back, or pick a different one.").arg(shownPath);
+            break;
+        case FolderState::CouldNotBeRead:
+            lastLookSentence = QStringLiteral(
+                "Job Crush could not read your Active Jobs folder at %1. No cards were taken "
+                "off your board. Check that you can open the folder, then restart Job "
+                "Crush.").arg(shownPath);
+            break;
+        case FolderState::CouldNotBeMade:
+        case FolderState::WasRead:
+            lastLookSentence = QStringLiteral(
+                "Job Crush could not make the Active Jobs folder at %1. Pick a different "
+                "folder in Settings.").arg(shownPath);
+            break;
+        }
         finishFolderWork();
         return;
     }
@@ -398,6 +434,8 @@ void ActiveJobsFolder::followSomeReadings()
     postingsKnownThisLook.clear();
     postingsLoadedThisLook = false;
 
+    handleCardsWhoseFolderIsGone();
+
     jobFoldersSeen = foldersSeenThisLook;
     cardsWithNoFolderAtStart = cardsWithNoJobFolder();
     setFolderWorkProgress(FolderWorkStep::MakingJobFolders,
@@ -432,6 +470,9 @@ void ActiveJobsFolder::followOneReading(const JobFolderReading &reading)
         return;
     case WhatWasFound::CouldNotOpen:
         ++foldersSeenThisLook;
+        if (!linkForFolder(folderName)) {
+            unknownFolderCouldNotBeRead = true;
+        }
         reportProblem(folderName,
                       QStringLiteral("Job Crush could not open JobQuest.txt. If another "
                                      "program has it open, close it."));
@@ -485,6 +526,237 @@ void ActiveJobsFolder::followOneReading(const JobFolderReading &reading)
     }
 }
 
+// --- Cards whose job folder was deleted ---------------------------------------
+
+bool ActiveJobsFolder::jobFolderIsThere(const ActiveJobFolder &link) const
+{
+    return QDir(QDir(folderPath()).filePath(link.folderName)).exists();
+}
+
+bool ActiveJobsFolder::anyCardHasAFolderLink() const
+{
+    for (const TargetedJob &targetedJob : board.everyTargetedJob()) {
+        if (linkForCard(targetedJob.campaign.jobApplicationId)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void ActiveJobsFolder::handleCardsWhoseFolderIsGone()
+{
+    // A folder was still being written, or could not be opened. It may be a
+    // job folder under a new name. Taking its old card off now would be wrong,
+    // so this waits for a look that reads everything.
+    if (lookAgainWhenDone || unknownFolderCouldNotBeRead) {
+        return;
+    }
+
+    // Find every card whose job folder is gone.
+    QList<qint64> goneCardIds;
+    bool someAreAlreadyWaiting = false;
+    for (const TargetedJob &targetedJob : board.everyTargetedJob()) {
+        const qint64 jobApplicationId = targetedJob.campaign.jobApplicationId;
+        ActiveJobFolder *link = linkForCard(jobApplicationId);
+        if (!link) {
+            continue; // step 3 gives this card its first folder
+        }
+        if (jobFolderIsThere(*link)) {
+            // The folder came back after the user chose to keep the card. If
+            // it is deleted again, that is a new choice.
+            if (link->userKeepsCardWithoutFolder) {
+                link->userKeepsCardWithoutFolder = false;
+                if (!linkRepository.updateActiveJobFolder(*link)) {
+                    qWarning().noquote() << QStringLiteral(
+                        "ActiveJobsFolder::handleCardsWhoseFolderIsGone: could not save the "
+                        "folder link for \"%1\" — %2")
+                            .arg(link->folderName, linkRepository.lastErrorText());
+                }
+            }
+            continue;
+        }
+        if (link->userKeepsCardWithoutFolder) {
+            continue;
+        }
+        goneCardIds.append(jobApplicationId);
+        someAreAlreadyWaiting = someAreAlreadyWaiting
+                                || waitingCardIds.contains(jobApplicationId);
+    }
+
+    // The whole Active Jobs folder may have gone away since the reader listed
+    // it. Then every job folder looks deleted. So it is checked again, after
+    // the job folders were checked.
+    if (!goneCardIds.isEmpty() && !JobFolderReader::canListFolder(folderPath())) {
+        lookAgainWhenDone = true;
+        return;
+    }
+
+    // Once the user has been asked about a card, only their answer takes it
+    // off, even if so many folders come back that few are left.
+    if (goneCardIds.count() > mostCardsRemovedWithoutAsking || someAreAlreadyWaiting) {
+        setCardsWaitingForAnAnswer(goneCardIds);
+        return;
+    }
+    setCardsWaitingForAnAnswer({});
+    if (goneCardIds.isEmpty()) {
+        return;
+    }
+    const QStringList cardNames = takeOffTheBoard(goneCardIds);
+    cardsTakenOffThisLook = int(cardNames.count());
+    if (!cardNames.isEmpty()) {
+        emit cardsTakenOffTheBoard(cardNames);
+    }
+}
+
+QStringList ActiveJobsFolder::takeOffTheBoard(const QList<qint64> &jobApplicationIds)
+{
+    // Kept from before the cards come off, because afterward the board does
+    // not know them any more.
+    QList<TargetedJob> cardsToRemove;
+    for (const TargetedJob &targetedJob : board.everyTargetedJob()) {
+        if (jobApplicationIds.contains(targetedJob.campaign.jobApplicationId)) {
+            cardsToRemove.append(targetedJob);
+        }
+    }
+
+    // boardChanged is held until the end, so every screen reads the finished
+    // result once.
+    board.holdBoardChanged();
+    const QList<qint64> removedIds = cardRemover.removeCampaigns(jobApplicationIds);
+    QStringList cardNames;
+    for (const TargetedJob &targetedJob : std::as_const(cardsToRemove)) {
+        const qint64 jobApplicationId = targetedJob.campaign.jobApplicationId;
+        if (!removedIds.contains(jobApplicationId)) {
+            continue;
+        }
+        cardNames.append(cardNameFor(targetedJob));
+
+        // Hidden in Discoveries, the same as pressing Remove there. The
+        // repository logs a failure.
+        postingRepository.markRemovedByUser(targetedJob.posting.jobPostingId);
+
+        // The link is forgotten too. If the user puts the folder back, Job
+        // Crush reads it as a new folder and the job returns to the board.
+        for (qsizetype linkIndex = links.count() - 1; linkIndex >= 0; --linkIndex) {
+            if (links.at(linkIndex).jobApplicationId != jobApplicationId) {
+                continue;
+            }
+            if (!linkRepository.removeActiveJobFolder(links.at(linkIndex).activeJobFolderId)) {
+                qWarning().noquote() << QStringLiteral(
+                    "ActiveJobsFolder::takeOffTheBoard: could not forget the folder link for "
+                    "\"%1\" — %2").arg(links.at(linkIndex).folderName,
+                                        linkRepository.lastErrorText());
+            }
+            links.removeAt(linkIndex);
+        }
+    }
+    board.releaseBoardChanged();
+    return cardNames;
+}
+
+QStringList ActiveJobsFolder::cardsWaitingForAnAnswer() const
+{
+    QStringList cardNames;
+    for (const TargetedJob &targetedJob : board.everyTargetedJob()) {
+        if (waitingCardIds.contains(targetedJob.campaign.jobApplicationId)) {
+            cardNames.append(cardNameFor(targetedJob));
+        }
+    }
+    return cardNames;
+}
+
+void ActiveJobsFolder::setCardsWaitingForAnAnswer(const QList<qint64> &jobApplicationIds)
+{
+    if (waitingCardIds == jobApplicationIds) {
+        return;
+    }
+    waitingCardIds = jobApplicationIds;
+    emit cardsWaitingForAnAnswerChanged();
+}
+
+void ActiveJobsFolder::forgetWaitingCardsThatLeftTheBoard()
+{
+    if (waitingCardIds.isEmpty()) {
+        return;
+    }
+    QList<qint64> stillOnTheBoard;
+    for (const TargetedJob &targetedJob : board.everyTargetedJob()) {
+        if (waitingCardIds.contains(targetedJob.campaign.jobApplicationId)) {
+            stillOnTheBoard.append(targetedJob.campaign.jobApplicationId);
+        }
+    }
+    if (stillOnTheBoard.count() != waitingCardIds.count()) {
+        setCardsWaitingForAnAnswer(stillOnTheBoard);
+    }
+}
+
+bool ActiveJobsFolder::takeCardsWithNoFolderOffTheBoard(QString &reasonText)
+{
+    if (isBusyWithFolders()) {
+        reasonText = QStringLiteral("Job Crush is still working through your job folders. "
+                                    "Press the button again in a moment.");
+        return false;
+    }
+
+    // Time has passed since the question was asked. A folder that came back
+    // keeps its card.
+    QList<qint64> cardIdsToRemove;
+    for (const qint64 jobApplicationId : std::as_const(waitingCardIds)) {
+        const ActiveJobFolder *link = linkForCard(jobApplicationId);
+        if (link && !jobFolderIsThere(*link)) {
+            cardIdsToRemove.append(jobApplicationId);
+        }
+    }
+    if (!JobFolderReader::canListFolder(folderPath())) {
+        reasonText = QStringLiteral("Job Crush can't read your Active Jobs folder right now, so "
+                                    "no cards were taken off. Check that the folder is there, "
+                                    "then press the button again.");
+        return false;
+    }
+
+    // The question is closed first. takeOffTheBoard changes the board, and
+    // that must not ask it again.
+    setCardsWaitingForAnAnswer({});
+    const QStringList cardNames = takeOffTheBoard(cardIdsToRemove);
+    if (cardNames.count() < cardIdsToRemove.count()) {
+        reasonText = QStringLiteral("%1 of %2 cards came off the board. The rest did not. "
+                                    "Restart Job Crush and it will ask again.")
+                         .arg(cardNames.count()).arg(cardIdsToRemove.count());
+    } else if (cardNames.isEmpty()) {
+        reasonText = QStringLiteral("Those job folders are back, so their cards stayed on the "
+                                    "board.");
+    } else {
+        reasonText = cardNames.count() == 1
+            ? QStringLiteral("1 card is off the board.")
+            : QStringLiteral("%1 cards are off the board.").arg(cardNames.count());
+    }
+    return true;
+}
+
+bool ActiveJobsFolder::keepCardsWithNoFolder(QString &reasonText)
+{
+    if (isBusyWithFolders()) {
+        reasonText = QStringLiteral("Job Crush is still working through your job folders. "
+                                    "Press the button again in a moment.");
+        return false;
+    }
+    for (const qint64 jobApplicationId : std::as_const(waitingCardIds)) {
+        ActiveJobFolder *link = linkForCard(jobApplicationId);
+        if (!link) {
+            continue;
+        }
+        link->userKeepsCardWithoutFolder = true;
+        if (!linkRepository.updateActiveJobFolder(*link)) {
+            qWarning().noquote() << QStringLiteral(
+                "ActiveJobsFolder::keepCardsWithNoFolder: could not save the folder link for "
+                "\"%1\" — %2").arg(link->folderName, linkRepository.lastErrorText());
+        }
+    }
+    reasonText = QStringLiteral("The cards stay on the board without job folders.");
+    setCardsWaitingForAnAnswer({});
+    return true;
+}
+
 // --- Step 3: every card gets a job folder, a slice at a time ------------------
 
 void ActiveJobsFolder::makeSomeJobFolders()
@@ -529,7 +801,7 @@ void ActiveJobsFolder::finishFolderWork()
         }
     }
 
-    if (pendingLook.activeJobsFolderExists) {
+    if (pendingLook.folderState == JobFolderLookResult::ActiveJobsFolderState::WasRead) {
         QStringList sentenceParts;
         sentenceParts.append(jobFoldersSeen == 1
                                  ? QStringLiteral("1 job folder.")
@@ -540,6 +812,17 @@ void ActiveJobsFolder::finishFolderWork()
         if (jobsChangedThisLook > 0) {
             sentenceParts.append(QStringLiteral("%1 updated from their files.")
                                      .arg(jobsChangedThisLook));
+        }
+        if (cardsTakenOffThisLook > 0) {
+            sentenceParts.append(cardsTakenOffThisLook == 1
+                ? QStringLiteral("1 card came off your board because its folder was deleted.")
+                : QStringLiteral("%1 cards came off your board because their folders were "
+                                 "deleted.").arg(cardsTakenOffThisLook));
+        }
+        if (!waitingCardIds.isEmpty()) {
+            sentenceParts.append(QStringLiteral("%1 folders are gone. Job Pipelines asks what "
+                                                "to do with their cards.")
+                                     .arg(waitingCardIds.count()));
         }
         if (questFilesWrittenAgainThisLook > 0) {
             sentenceParts.append(questFilesWrittenAgainThisLook == 1
@@ -666,6 +949,12 @@ void ActiveJobsFolder::followChangedFile(ActiveJobFolder &link, const JobQuest &
         }
     }
 
+    // The days the job reached an interview and an offer.
+    followStageDate(jobApplicationId, PipelineStage::Interview, quest.interviewedOnText,
+                    link.syncedInterviewedTimestamp);
+    followStageDate(jobApplicationId, PipelineStage::Offer, quest.offeredOnText,
+                    link.syncedOfferedTimestamp);
+
     // The notes. Same rule: no Notes line means the file did not say, and
     // the user's notes on the card are kept. An outside AI that rewrites a
     // file and forgets the line must not wipe them out.
@@ -712,6 +1001,34 @@ void ActiveJobsFolder::followChangedFile(ActiveJobFolder &link, const JobQuest &
         qWarning().noquote() << QStringLiteral(
             "ActiveJobsFolder::followChangedFile: could not save the folder link for "
             "\"%1\" — %2").arg(folderName, linkRepository.lastErrorText());
+    }
+}
+
+void ActiveJobsFolder::followStageDate(qint64 jobApplicationId, PipelineStage stageReached,
+                                       const QString &dateText, QDateTime &syncedTimestamp)
+{
+    QDate fileDate;
+    if (!JobQuestFile::readAppliedOn(dateText, QDate::currentDate(), fileDate)
+            || fileDate == appliedDayOf(syncedTimestamp)) {
+        return;
+    }
+
+    // The card may have been stamped with this same day a moment ago, when it
+    // moved. Then it keeps its stamp, because the stamp holds the real time.
+    for (const TargetedJob &targetedJob : board.everyTargetedJob()) {
+        if (targetedJob.campaign.jobApplicationId != jobApplicationId) {
+            continue;
+        }
+        const QDateTime cardTimestamp = stageReached == PipelineStage::Offer
+            ? targetedJob.campaign.offeredTimestamp
+            : targetedJob.campaign.interviewedTimestamp;
+        if (appliedDayOf(cardTimestamp) == fileDate) {
+            return;
+        }
+        break;
+    }
+    if (board.setStageReachedDate(jobApplicationId, stageReached, fileDate)) {
+        syncedTimestamp = QDateTime(fileDate, QTime(appliedHourOfDay, 0));
     }
 }
 
@@ -797,6 +1114,8 @@ bool ActiveJobsFolder::putNewFolderOnTheBoard(const QString &folderName,
                 newLink.syncedStageText =
                     pipelineStageToStorageText(targetedJob.campaign.pipelineStage);
                 newLink.syncedAppliedTimestamp = targetedJob.campaign.appliedTimestamp;
+                newLink.syncedInterviewedTimestamp = targetedJob.campaign.interviewedTimestamp;
+                newLink.syncedOfferedTimestamp = targetedJob.campaign.offeredTimestamp;
                 newLink.syncedNotesText = targetedJob.campaign.notesText;
             }
         }
@@ -846,8 +1165,10 @@ bool ActiveJobsFolder::putNewFolderOnTheBoard(const QString &folderName,
     }
     // A job past Scouted was sent, so it has an applied date. When the file
     // gives none, the day the file was last changed is close enough, and the
-    // user can fix it on the card.
-    if (stage != PipelineStage::Saved && !appliedDate.isValid()) {
+    // user can fix it on the card. An Escaped job went away before it was
+    // applied to, so it gets no date.
+    if (stage != PipelineStage::Saved && stage != PipelineStage::Escaped
+            && !appliedDate.isValid()) {
         appliedDate = fileChangedTimestamp.date();
     }
     const QDateTime appliedTimestamp = appliedDate.isValid()
@@ -869,6 +1190,15 @@ bool ActiveJobsFolder::putNewFolderOnTheBoard(const QString &folderName,
     newLink.syncedStageText = pipelineStageToStorageText(stage);
     newLink.syncedAppliedTimestamp = appliedTimestamp;
     newLink.syncedNotesText = quest.notesText;
+
+    // The days the file gives for an interview and an offer replace the time
+    // putOnBoardFromJobFolder stamped. If the file gives no day, then the
+    // synced value stays empty, and the next write puts the card's stamp into
+    // the file.
+    followStageDate(jobApplicationId, PipelineStage::Interview, quest.interviewedOnText,
+                    newLink.syncedInterviewedTimestamp);
+    followStageDate(jobApplicationId, PipelineStage::Offer, quest.offeredOnText,
+                    newLink.syncedOfferedTimestamp);
 
     // The file did not give the column or the applied date the card now
     // has. Leaving them out of the synced values makes the next write put
@@ -895,6 +1225,7 @@ bool ActiveJobsFolder::putNewFolderOnTheBoard(const QString &folderName,
 
 void ActiveJobsFolder::whenTheBoardChanges()
 {
+    forgetWaitingCardsThatLeftTheBoard();
     if (!hasStarted || isBusyWithFolders()) {
         return;
     }
@@ -924,7 +1255,9 @@ bool ActiveJobsFolder::writeBoardChangesToFolders(qint64 timeLimitMilliseconds)
             makeJobFolderForCard(targetedJob);
             madeAnyFolder = true;
         } else {
-            // A folder the user deleted is not made again.
+            // A folder the user deleted is not made again. The card is not
+            // taken off here. handleCardsWhoseFolderIsGone does that, after
+            // a full look at the Active Jobs folder.
             const QDir jobFolder(QDir(folderPath()).filePath(link->folderName));
             if (!jobFolder.exists()) {
                 continue;
@@ -935,8 +1268,14 @@ bool ActiveJobsFolder::writeBoardChangesToFolders(qint64 timeLimitMilliseconds)
             const bool stageChanged = boardStageText != link->syncedStageText;
             const bool appliedChanged = appliedDayOf(targetedJob.campaign.appliedTimestamp)
                                         != appliedDayOf(link->syncedAppliedTimestamp);
+            const bool interviewedChanged =
+                appliedDayOf(targetedJob.campaign.interviewedTimestamp)
+                != appliedDayOf(link->syncedInterviewedTimestamp);
+            const bool offeredChanged = appliedDayOf(targetedJob.campaign.offeredTimestamp)
+                                        != appliedDayOf(link->syncedOfferedTimestamp);
             const bool notesChanged = targetedJob.campaign.notesText != link->syncedNotesText;
-            if (!stageChanged && !appliedChanged && !notesChanged) {
+            if (!stageChanged && !appliedChanged && !interviewedChanged && !offeredChanged
+                    && !notesChanged) {
                 continue;
             }
 
@@ -948,7 +1287,7 @@ bool ActiveJobsFolder::writeBoardChangesToFolders(qint64 timeLimitMilliseconds)
                 : QString();
 
             // The file is there but cannot be opened. Writing now would
-            // replace every line in it with the three lines the board knows,
+            // replace every line in it with the few lines the board knows,
             // and lose the rest of what the user or an outside AI wrote. So
             // nothing is written. The synced values stay as they were, so the
             // next board change tries again.
@@ -961,19 +1300,21 @@ bool ActiveJobsFolder::writeBoardChangesToFolders(qint64 timeLimitMilliseconds)
 
             // Did the file change since Job Crush last looked? Then an outside
             // AI has written something Job Crush has not read yet. The board's
-            // change is newer, so the three board lines are written, and every
+            // change is newer, so the board's lines are written, and every
             // other line the AI wrote is kept and read on the next look.
             const bool fileChangedSinceLastLook =
                 fileWasRead && link->fileChangedTimestamp != lastChangedTimeOf(questFilePath);
 
             // If the file is missing, then the whole file is written from the
-            // card. Writing only the three board lines would leave a file with
+            // card. Writing only the board's lines would leave a file with
             // no company and no title.
             const QString newText = questFileExists
                 ? JobQuestFile::questTextWithBoardChanges(
                       existingText,
                       JobQuestFile::statusWordFor(targetedJob.campaign.pipelineStage),
                       JobQuestFile::appliedOnTextFor(targetedJob.campaign.appliedTimestamp),
+                      JobQuestFile::appliedOnTextFor(targetedJob.campaign.interviewedTimestamp),
+                      JobQuestFile::appliedOnTextFor(targetedJob.campaign.offeredTimestamp),
                       targetedJob.campaign.notesText)
                 : JobQuestFile::questTextFor(questForCard(targetedJob));
 
@@ -983,6 +1324,8 @@ bool ActiveJobsFolder::writeBoardChangesToFolders(qint64 timeLimitMilliseconds)
             }
             link->syncedStageText = boardStageText;
             link->syncedAppliedTimestamp = targetedJob.campaign.appliedTimestamp;
+            link->syncedInterviewedTimestamp = targetedJob.campaign.interviewedTimestamp;
+            link->syncedOfferedTimestamp = targetedJob.campaign.offeredTimestamp;
             link->syncedNotesText = targetedJob.campaign.notesText;
             // An empty time never matches the file's time, so the next look
             // reads the file again and picks up the lines the outside AI wrote.
@@ -1019,6 +1362,9 @@ JobQuest ActiveJobsFolder::questForCard(const TargetedJob &targetedJob)
     quest.foundOn = targetedJob.posting.postingSource;
     quest.statusText = JobQuestFile::statusWordFor(targetedJob.campaign.pipelineStage);
     quest.appliedOnText = JobQuestFile::appliedOnTextFor(targetedJob.campaign.appliedTimestamp);
+    quest.interviewedOnText =
+        JobQuestFile::appliedOnTextFor(targetedJob.campaign.interviewedTimestamp);
+    quest.offeredOnText = JobQuestFile::appliedOnTextFor(targetedJob.campaign.offeredTimestamp);
     quest.payText = targetedJob.posting.salaryText;
     quest.whereText = targetedJob.posting.locationText;
     quest.notesText = targetedJob.campaign.notesText;
@@ -1043,6 +1389,8 @@ bool ActiveJobsFolder::writeMissingQuestFileFromCard(const QString &folderName)
         link->fileChangedTimestamp = fileChangedTimestamp;
         link->syncedStageText = pipelineStageToStorageText(targetedJob.campaign.pipelineStage);
         link->syncedAppliedTimestamp = targetedJob.campaign.appliedTimestamp;
+        link->syncedInterviewedTimestamp = targetedJob.campaign.interviewedTimestamp;
+        link->syncedOfferedTimestamp = targetedJob.campaign.offeredTimestamp;
         link->syncedNotesText = targetedJob.campaign.notesText;
         if (!linkRepository.updateActiveJobFolder(*link)) {
             qWarning().noquote() << QStringLiteral(
@@ -1078,6 +1426,8 @@ void ActiveJobsFolder::makeJobFolderForCard(const TargetedJob &targetedJob)
     newLink.fileChangedTimestamp = fileChangedTimestamp;
     newLink.syncedStageText = pipelineStageToStorageText(targetedJob.campaign.pipelineStage);
     newLink.syncedAppliedTimestamp = targetedJob.campaign.appliedTimestamp;
+    newLink.syncedInterviewedTimestamp = targetedJob.campaign.interviewedTimestamp;
+    newLink.syncedOfferedTimestamp = targetedJob.campaign.offeredTimestamp;
     newLink.syncedNotesText = targetedJob.campaign.notesText;
     if (!linkRepository.insertActiveJobFolder(newLink)) {
         qWarning().noquote() << QStringLiteral(

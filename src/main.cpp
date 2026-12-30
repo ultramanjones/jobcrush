@@ -207,7 +207,7 @@ int main(int argc, char *argv[])
     // after Staging listens for new cards, because reading the folder can put
     // jobs on the board.
     ActiveJobsFolder activeJobsFolder(jobPipelines, jobPostingRepository,
-                                      activeJobFolderRepository);
+                                      activeJobFolderRepository, campaignRemover);
     activeJobsFolder.loadFromSettings();
     activeJobsFolder.startKeepingTheBoardAndFolderTheSame();
 

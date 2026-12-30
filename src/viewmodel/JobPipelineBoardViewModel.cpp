@@ -130,6 +130,20 @@ JobPipelineBoardViewModel::JobPipelineBoardViewModel(JobPipelines &pipelines,
         emit boardChanged();
     });
 
+    connect(&activeJobs, &ActiveJobsFolder::cardsWaitingForAnAnswerChanged,
+            this, &JobPipelineBoardViewModel::goneFoldersQuestionChanged);
+
+    // Cards that came off because their job folders were deleted. The user
+    // did not press anything, so the board says which jobs left and why.
+    connect(&activeJobs, &ActiveJobsFolder::cardsTakenOffTheBoard, this,
+            [this](const QStringList &cardNames) {
+        setLastActionText(cardNames.count() == 1
+            ? QStringLiteral("%1 is off the board, because its job folder was deleted.")
+                  .arg(cardNames.first())
+            : QStringLiteral("These are off the board, because their job folders were "
+                             "deleted: %1.").arg(cardNames.join(QStringLiteral("; "))));
+    });
+
     connect(&postingChecker, &PostingStillListedChecker::checkStatusChanged,
             this, &JobPipelineBoardViewModel::stillListedCheckChanged);
 
@@ -330,6 +344,40 @@ void JobPipelineBoardViewModel::clearLastAction()
     setLastActionText(QString());
 }
 
+void JobPipelineBoardViewModel::clearStillListedCheck()
+{
+    postingChecker.clearCheckStatus();
+}
+
+QString JobPipelineBoardViewModel::goneFoldersQuestionText() const
+{
+    const QStringList cardNames = activeJobs.cardsWaitingForAnAnswer();
+    if (cardNames.isEmpty()) {
+        return QString();
+    }
+    const QString firstSentences = cardNames.count() == 1
+        ? QStringLiteral("1 job folder was deleted from Active Jobs. Take its card off the "
+                         "board?")
+        : QStringLiteral("%1 job folders were deleted from Active Jobs. Take their cards off "
+                         "the board?").arg(cardNames.count());
+    return QStringLiteral("%1 They will be hidden in Discoveries too. %2.")
+        .arg(firstSentences, cardNames.join(QStringLiteral("; ")));
+}
+
+void JobPipelineBoardViewModel::takeCardsWithNoFolderOffTheBoard()
+{
+    QString reasonText;
+    activeJobs.takeCardsWithNoFolderOffTheBoard(reasonText);
+    setLastActionText(reasonText);
+}
+
+void JobPipelineBoardViewModel::keepCardsWithNoFolder()
+{
+    QString reasonText;
+    activeJobs.keepCardsWithNoFolder(reasonText);
+    setLastActionText(reasonText);
+}
+
 QStringList JobPipelineBoardViewModel::stageNamesInBoardOrder() const
 {
     QStringList stageNames;
@@ -422,6 +470,28 @@ QVariantList JobPipelineBoardViewModel::cardsInStage(const QString &stageName) c
                     shortDateTextFor(targetedJob.campaign.targetedTimestamp));
         card.insert(QStringLiteral("appliedText"),
                     shortDateTextFor(targetedJob.campaign.appliedTimestamp));
+
+        // How far this job got, for the lettered blocks in the card's corner.
+        // Each block has a letter and the stage it stands for. The view picks
+        // the color from the stage. The blocks stay on the card wherever it
+        // moves, so a card in Closed still shows whether it was applied to.
+        QVariantList milestones;
+        const auto addMilestone = [&milestones](const QDateTime &reachedTimestamp,
+                                                PipelineStage reachedStage,
+                                                const QString &letter) {
+            if (reachedTimestamp.isValid()) {
+                milestones.append(QVariantMap {
+                    { QStringLiteral("letter"), letter },
+                    { QStringLiteral("stageName"), pipelineStageToStorageText(reachedStage) } });
+            }
+        };
+        addMilestone(targetedJob.campaign.appliedTimestamp, PipelineStage::Applied,
+                     QStringLiteral("A"));
+        addMilestone(targetedJob.campaign.interviewedTimestamp, PipelineStage::Interview,
+                     QStringLiteral("I"));
+        addMilestone(targetedJob.campaign.offeredTimestamp, PipelineStage::Offer,
+                     QStringLiteral("O"));
+        card.insert(QStringLiteral("milestones"), milestones);
 
         // The applied date as the open card shows it for editing: "8 Oct 2026".
         // The year is in it, unlike the short text on the shut card, because
